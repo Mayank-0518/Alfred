@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +13,15 @@ class Settings(BaseSettings):
     app_env: str = "dev"  # dev | prod. Outside prod every call goes to call_test_number.
     public_url: str = "http://localhost:8000"
     database_url: str = "postgresql+asyncpg://planner:planner@localhost:5432/planner"
+
+    @field_validator("database_url")
+    @classmethod
+    def _asyncpg_driver(cls, v: str) -> str:
+        """Hosts like Railway hand out postgres:// or postgresql:// URLs; SQLAlchemy async needs +asyncpg."""
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+asyncpg://" + v[len(prefix):]
+        return v
 
     telegram_bot_token: str = ""
     telegram_webhook_secret: str = ""
