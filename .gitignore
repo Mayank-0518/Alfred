@@ -1,0 +1,32 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Planning documents (kept local, not published)
+docs/
+HANDOFF.md
+
+# Python, tool and test caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Eval results and local data
+evals/
+*.log
+*.sqlite3
+
+# Editors and OS
+.vscode/
+.idea/
+.claude/
+.DS_Store
