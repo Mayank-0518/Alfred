@@ -109,8 +109,10 @@ call**. After you tap, the agent phones the restaurant:
 
 ### Good to know
 
-- **Calls run between 9:00 and 21:30 IST**, only while the place is open (when its hours are known), and only
-  for times at least 30 minutes away. A cancellation can be made right up to the booked time.
+- **Calls to real restaurants** (`APP_ENV=prod`) run only between 9:00 and 21:30 IST and only while the place
+  is open (when its hours are known). In test mode (`APP_ENV=dev`) calls ring the operator's phone, so they
+  work at any hour. Either way, a booking must be at least 30 minutes away; a cancellation can be made right
+  up to the booked time.
 - **Daily limits per person:** 100 messages, 10 minutes of voice notes, 20 place searches, 10 photos. There
   is no limit on calls per person; at most 3 calls run at the same time across all users.
 - **Test mode:** while the bot runs with `APP_ENV=dev` (as during the hackathon demo), every call rings the

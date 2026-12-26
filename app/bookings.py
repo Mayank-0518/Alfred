@@ -554,7 +554,9 @@ async def _refusal(user: User, b: Booking, place: Place) -> tuple[str | None, Pl
         if not place.phone_e164.startswith(INDIA):
             return "abroad", place
     now = now_ist()
-    if places.is_open_at(place, now) is False or not CALL_HOURS[0] <= now.time() <= CALL_HOURS[1]:
+    # Outside prod the call rings CALL_TEST_NUMBER, so the place's hours and our calling window don't apply.
+    in_hours = places.is_open_at(place, now) is not False and CALL_HOURS[0] <= now.time() <= CALL_HOURS[1]
+    if settings.is_prod and not in_hours:
         return "closed_now", place
     # A cancellation is still worth a call right up to the booked time.
     if _booking_dt(b) < now_utc() + (timedelta(0) if b.kind == "cancel" else MIN_LEAD):

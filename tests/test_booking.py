@@ -300,6 +300,18 @@ async def at_limit(u):
         await db.bump_usage(s, u.id, today_ist(), "call", 3)
 
 
+async def test_dev_calls_any_hour_on_the_test_number(f, monkeypatch):
+    """Outside prod the call rings our own phone, so a closed place or 22:00 doesn't stop a demo."""
+    monkeypatch.setattr(bookings, "now_ist", lambda: datetime.combine(today_ist(), dtime(22, 0), IST))
+    f.open = False
+    u = await make_user()
+    await add_place()
+    b = await add_booking(u, state="approved")
+    await bookings.place_call(u, await get(b.id))
+    (req,) = dials(f)
+    assert json.loads(req.content)["user_config"]["user_phone_number"] == TEST_PHONE
+
+
 @pytest.mark.parametrize(
     "reason, setup",
     [
@@ -309,11 +321,15 @@ async def at_limit(u):
         ("limit", lambda f, mp, u: (mp.setattr(get_settings(), "limit_calls", 3), at_limit(u))[1]),
         ("busy", lambda f, mp, u: busy(u)),
         ("no_phone", lambda f, mp, u: (mp.setattr(get_settings(), "app_env", "prod"), _set_phone(None))[1]),
-        ("closed_now", lambda f, mp, u: setattr(f, "open", False)),
         (
             "closed_now",
-            lambda f, mp, u: mp.setattr(
-                bookings, "now_ist", lambda: datetime.combine(today_ist(), dtime(22, 0), IST)
+            lambda f, mp, u: (mp.setattr(get_settings(), "app_env", "prod"), setattr(f, "open", False)),
+        ),
+        (
+            "closed_now",
+            lambda f, mp, u: (
+                mp.setattr(get_settings(), "app_env", "prod"),
+                mp.setattr(bookings, "now_ist", lambda: datetime.combine(today_ist(), dtime(22, 0), IST)),
             ),
         ),
         ("too_late", lambda f, mp, u: _set_booking_time()),
