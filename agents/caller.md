@@ -7,7 +7,7 @@ server or pasted into the dashboard, and reviewed here in git.
 
 ## Live agent
 
-- Name: Alfred Table Booking Caller. App ID `Alfred-Tabl-1faf279a-8c80`, committed version 1 (26 Dec 2026).
+- Name: Alfred Table Booking Caller. App ID `Alfred-Tabl-1faf279a-8c80`, committed version 2 (26 Dec 2026): book, cancel and reschedule calls (`call_purpose`).
 - Voice: Shalini, Hinglish support agent (`01a0cf16-a0c0-76f9-8d2e-79635434a78a`), pace 1.0.
 - Languages: English first; Hindi and Kannada allowed. Temperature 0.3. Max call 180 s.
 - Voicemail: on, message "Hello, this is an AI assistant calling to book a table for a customer. The customer
