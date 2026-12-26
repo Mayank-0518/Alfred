@@ -305,7 +305,7 @@ async def _context_block(user: User) -> str:
             select(Place.name, Booking.time, Booking.state)
             .join(Place, Place.place_id == Booking.place_id)
             .where(
-                Booking.user_id == user.id, Booking.proposed_at >= start,
+                Booking.user_id == user.id, Booking.proposed_at >= start, Booking.kind == "book",
                 or_(Booking.state.in_(FAILED_STATES),
                     and_(Booking.state == "cancelled", Booking.state_reason == "user_declined")),
             )

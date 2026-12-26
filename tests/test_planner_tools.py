@@ -1,7 +1,7 @@
 """Planner tools: validation, ownership, search refs, limits. Places, plan, bookings, Telegram are faked."""
 
 import json
-from datetime import timedelta
+from datetime import date, time, timedelta
 
 import pytest
 from sqlalchemy import select, update
@@ -28,7 +28,11 @@ async def fakes(monkeypatch):
         return {"booking_id": 7, "status": "waiting_for_user_approval"}
 
     async def remove_item(user, item_id):
-        return {"removed": True, "booked": True, "place": "Toit", "phone": "+918000000000"}
+        return {"error": plan.BOOKED}
+
+    async def propose_change(user, **kw):
+        calls.append(("propose_change", user.id, kw))
+        return {"booking_id": 8, "status": "waiting_for_user_approval"}
 
     async def send_message(chat_id, text, buttons=None):
         calls.append(("send", chat_id, text))
@@ -39,6 +43,7 @@ async def fakes(monkeypatch):
 
     monkeypatch.setattr(places, "find", find)
     monkeypatch.setattr(bookings, "propose", propose)
+    monkeypatch.setattr(bookings, "propose_change", propose_change)
     monkeypatch.setattr(plan, "remove_item", remove_item)
     monkeypatch.setattr(telegram, "send_message", send_message)
     monkeypatch.setattr(i18n, "t", t)
@@ -146,11 +151,25 @@ async def test_save_defaults_end_and_resolves_place(fakes, monkeypatch):
     assert saved["end"].isoformat() == "23:59:00"  # 90 min would cross midnight
 
 
-async def test_remove_booked_item_tells_user_the_number(fakes):
+async def test_remove_booked_item_points_to_propose_booking_change(fakes):
     u = await make_user()
     out, err = await run(u, "remove_plan_item", item_id=5)
-    assert out["booked"] and not err
-    assert fakes[-1][2].startswith("booking.tell_restaurant:") and "+918000000000" in fakes[-1][2]
+    assert err and "propose_booking_change" in out["error"]
+    assert not [c for c in fakes if c[0] == "send"]  # nothing is cancelled or sent silently
+
+
+async def test_propose_booking_change_args(fakes):
+    u = await make_user()
+    out, err = await run(
+        u, "propose_booking_change", item_id=5, action="move", date="2026-12-28", time="20:00"
+    )
+    assert not err and out["booking_id"] == 8
+    assert fakes[-1] == ("propose_change", u.id, {
+        "item_id": 5, "action": "move", "day": date(2026, 12, 28), "at": time(20, 0), "fallback": None,
+    })
+    for bad in ({"action": "cancel", "time": "20:00"}, {"action": "move"}, {"action": "drop"}):
+        out, err = await run(u, "propose_booking_change", item_id=5, **bad)
+        assert err and out["error"] == "invalid_arguments"
 
 
 async def test_update_profile(fakes):

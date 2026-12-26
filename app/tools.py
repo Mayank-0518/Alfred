@@ -15,7 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import select, update
 
-from app import bookings, db, i18n, places, plan, telegram
+from app import bookings, db, places, plan
 from app.config import get_settings
 from app.db import Place, Search, User
 from app.errors import PermanentError
@@ -72,7 +72,8 @@ class SavePlanItem(_Args):
 
 
 class RemovePlanItem(_Args):
-    """Cancel a plan item by item_id (from get_plan)."""
+    """Cancel a plan item by item_id (from get_plan). A booked table is cancelled only by
+    propose_booking_change."""
 
     item_id: int
 
@@ -87,6 +88,27 @@ class ProposeBooking(_Args):
     party_size: int = Field(ge=1, le=20)
     fallback_time: dt.time | None = Field(None, description="Acceptable other time, within 90 minutes")
     note: str | None = Field(None, max_length=100, description="e.g. 'window seat'")
+
+
+class ProposeBookingChange(_Args):
+    """Ask the user to approve a phone call to cancel a booked table, or to move it to another date or time.
+    item_id is a booked item from get_plan. Shows the user Book / Don't book buttons; the call happens only
+    after they approve. Changes nothing by itself."""
+
+    item_id: int
+    action: Literal["cancel", "move"]
+    date: dt.date | None = Field(None, description="move only: new day, YYYY-MM-DD; default: same day")
+    time: dt.time | None = Field(None, description="move only: new time, HH:MM 24-hour; default: same time")
+    fallback_time: dt.time | None = Field(None, description="move only: acceptable other time, within 90 min")
+
+    @model_validator(mode="after")
+    def _slot(self) -> "ProposeBookingChange":
+        given = (self.date, self.time, self.fallback_time) != (None, None, None)
+        if self.action == "cancel" and given:
+            raise ValueError("cancel takes only item_id")
+        if self.action == "move" and self.date is None and self.time is None:
+            raise ValueError("move needs a new date or time")
+        return self
 
 
 class UpdateProfile(_Args):
@@ -184,14 +206,7 @@ async def save_plan_item(user: User, a: SavePlanItem) -> dict[str, Any]:
 
 
 async def remove_plan_item(user: User, a: RemovePlanItem) -> dict[str, Any]:
-    result = await plan.remove_item(user, a.item_id)
-    if result.get("booked"):
-        text = await i18n.t(
-            "booking.tell_restaurant", user.lang, user.script,
-            place=result.get("place"), phone=result.get("phone"),
-        )
-        await telegram.send_message(user.tg_chat_id, text)
-    return result
+    return await plan.remove_item(user, a.item_id)
 
 
 async def propose_booking(user: User, a: ProposeBooking) -> dict[str, Any]:
@@ -201,6 +216,12 @@ async def propose_booking(user: User, a: ProposeBooking) -> dict[str, Any]:
     return await bookings.propose(
         user, place_id=place.place_id, day=a.date, at=a.time, party_size=a.party_size,
         fallback=a.fallback_time, note=a.note,
+    )
+
+
+async def propose_booking_change(user: User, a: ProposeBookingChange) -> dict[str, Any]:
+    return await bookings.propose_change(
+        user, item_id=a.item_id, action=a.action, day=a.date, at=a.time, fallback=a.fallback_time
     )
 
 
@@ -225,6 +246,7 @@ TOOLS: dict[str, tuple[type[_Args], Tool]] = {
     "save_plan_item": (SavePlanItem, save_plan_item),
     "remove_plan_item": (RemovePlanItem, remove_plan_item),
     "propose_booking": (ProposeBooking, propose_booking),
+    "propose_booking_change": (ProposeBookingChange, propose_booking_change),
     "update_profile": (UpdateProfile, update_profile),
 }
 

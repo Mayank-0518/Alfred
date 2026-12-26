@@ -1,7 +1,8 @@
 # Phone agent: table booking caller
 
 Source text for the Sarvam Voice Agents app that phones a restaurant once, after the user has tapped **Book**
-(docs/design.md §7). The REST API cannot create agents, so this file is applied through the Voice Agents MCP
+(docs/design.md §7). The same agent also phones to cancel or move a booking the restaurant already confirmed;
+`call_purpose` says which. The REST API cannot create agents, so this file is applied through the Voice Agents MCP
 server or pasted into the dashboard, and reviewed here in git.
 
 ## Live agent
@@ -18,11 +19,20 @@ server or pasted into the dashboard, and reviewed here in git.
 ## Greeting
 
 Sent by our code on every call as `app_config.app_overrides.initial_bot_message`, filled from the fixed
-template `GREETING` in `app/bookings.py`, so the AI disclosure is always the first sentence and no model
-rewords it. Set the same text as the agent's default greeting:
+templates `GREETINGS` in `app/bookings.py` (one per `call_purpose`), so the AI disclosure is always the first
+sentence and no model rewords it. Set the `book` text as the agent's default greeting:
 
-> Hello, I'm an AI assistant calling on behalf of a customer, {{customer_first_name}}. I'd like to book a
-> table for {{party_size}} people for {{booking_date}} at {{booking_time}}. Is that possible?
+- `book`:
+  > Hello, I'm an AI assistant calling on behalf of a customer, {{customer_first_name}}. I'd like to book a
+  > table for {{party_size}} people for {{booking_date}} at {{booking_time}}. Is that possible?
+- `cancel`:
+  > Hello, I'm an AI assistant calling on behalf of a customer, {{customer_first_name}}. I'd like to cancel
+  > a table booking for {{party_size}} people on {{booking_date}} at {{booking_time}}. Could you help with
+  > that?
+- `reschedule`:
+  > Hello, I'm an AI assistant calling on behalf of a customer, {{customer_first_name}}. I'd like to move a
+  > table booking for {{party_size}} people from {{original_date}} at {{original_time}} to {{booking_date}}
+  > at {{booking_time}}. Is that possible?
 
 Starting language: English (`initial_language_name` is sent as `English` per call).
 
@@ -33,15 +43,35 @@ with the default shown (unknown keys may be rejected).
 
 | Name | Example | Default |
 | --- | --- | --- |
+| `call_purpose` | `cancel` or `reschedule` (not sent for a plain booking, so the default applies) | book |
 | `place_name` | Toit | the restaurant |
 | `party_size` | 2 | 2 |
-| `booking_date` | Sunday 27 December | today |
-| `booking_time` | 5 PM | 8 PM |
-| `fallback_time` | 5:30 PM (empty if none) | (empty) |
+| `booking_date` | Sunday 27 December (book: requested; cancel: the booked slot; reschedule: the new slot) | today |
+| `booking_time` | 5 PM (same as `booking_date`) | 8 PM |
+| `fallback_time` | 5:30 PM (empty if none; never for cancel) | (empty) |
+| `original_date` | Saturday 26 December: the booked slot (cancel and reschedule only) | (empty) |
+| `original_time` | 1:30 PM (cancel and reschedule only) | (empty) |
 | `customer_first_name` | Mayank | a customer |
 | `note` | window seat (empty if none) | (empty) |
 
 Times arrive in spoken form ("5 PM", "5:30 PM"). Our code maps `agreed_time` back to 24-hour `HH:MM`.
+
+## Per-purpose instructions (to add to the deployed text)
+
+Not yet deployed: the agent on Sarvam must be updated to read `call_purpose` before change calls work well.
+Suggested additions to the instructions below:
+
+```
+## Call purpose
+{{call_purpose}} says why the agent is calling. book: the steps below. cancel: the customer's table for {{party_size}} on {{booking_date}} at {{booking_time}} is already booked; the only goal is a clear confirmation that this booking is cancelled. reschedule: the customer's table for {{party_size}} on {{original_date}} at {{original_time}} is already booked; the goal is a clear yes to move it to {{booking_date}} at {{booking_time}} (or {{fallback_time}} on the same date when it is not empty). When the new time is not possible, the agent does not cancel the existing booking: it thanks them, says the customer will call back, and calls end_interaction . The agent never cancels a booking on a reschedule call.
+For cancel: once they confirm, read back "cancelled: a table for {{party_size}} on {{booking_date}} at {{booking_time}}, under {{customer_first_name}}", then close.
+For reschedule: read back the new booking as in step 2, mentioning that it replaces the one on {{original_date}} at {{original_time}}, then close.
+```
+
+`booking_outcome` meaning per purpose: `confirmed` means the restaurant agreed to the request (book: holds
+the table; cancel: the booking is cancelled; reschedule: the booking is moved to the new slot). `declined`:
+they refused the request. `agreed_time`: the time of the table after the call (book/reschedule); may be
+empty for cancel.
 
 ## Instructions
 
@@ -106,7 +136,9 @@ Extracted by Sarvam after the call; returned as `final_agent_variables` in the w
 
 Our code marks a booking confirmed only if `booking_outcome` is `confirmed`, `agreed_time` is the approved
 time or the fallback time, and Prism agrees on the transcript at 0.9 or more. Everything else is unclear or
-declined, and the user gets the restaurant's number.
+declined, and the user gets the restaurant's number. A reschedule follows the same rule on the new slot. A
+cancel needs `booking_outcome` `confirmed` and Prism at 0.9 or more that the booking is cancelled
+(`agreed_time` is not used). For a failed cancel or reschedule, the original booking stays as it was.
 
 ## Settings
 

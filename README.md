@@ -1,213 +1,506 @@
 # Alfred
 
-Alfred is a Telegram bot that plans your day in your own language. Type or send a voice note in Hindi, English,
-Hinglish, Tamil, Kannada or any of the 11 core Indian languages ("kal 5 baje Chinese khana hai,
-Indiranagar, ₹800 tak, 2 log"). It asks what it still needs, finds places, and, **only after you tap
-Book**, phones the restaurant with an AI voice agent to book the table. Every morning it sends your plan as
-text and a voice note. Built for the Sarvam Year-End Hackathon.
+Alfred is a Telegram assistant that plans your day in your own language and **phones restaurants for you**.
+Type or send a voice note in Hindi, English, Hinglish, Kannada, Tamil or any of the 11 major Indian
+languages: *"kal raat 8 baje do logon ke liye Chinese dinner, Indiranagar mein"*. Alfred asks what it still
+needs, finds places nearby, and, **only after you tap a button**, calls the restaurant with an AI voice
+agent to book, cancel or move your table. Every morning it sends your plan as a message and a voice note.
 
-What it does:
+Built on Sarvam AI for the Sarvam Year-End Hackathon. Try it on Telegram: **[@alfredmk_bot](https://t.me/alfredmk_bot)**.
 
-- Understands typed and spoken requests in Indian languages, and code-mixed speech.
-- Asks follow-up questions with tap-to-answer buttons.
-- Finds places with OpenStreetMap (free, no key), ranks them with Prism, and says why ("0.8 km away, chinese, open at 17:00").
-- Proposes a booking with an approval card. Nothing is dialled until you tap **Book** (or clearly say yes).
-- Makes one phone call per approved booking, checks the result, and adds a confirmed table to your plan. If
-  anything goes wrong it gives you the restaurant's number and a **Try another place** button.
-- Keeps a day plan (meals, haircuts, errands, events) and warns about clashes.
-- Sends a morning plan at your chosen time, with a spoken version.
-- Reads a photo of an invitation or ticket and offers to add the event (you tap to add).
+- [Using Alfred](#using-alfred)
+- [Sarvam products used](#sarvam-products-used)
+- [How it works](#how-it-works)
+- [Run your own Alfred](#run-your-own-alfred)
+- [Day-to-day operations](#day-to-day-operations)
+- [Troubleshooting](#troubleshooting)
+- [Tests and evals](#tests-and-evals)
+- [Costs](#costs)
+- [Privacy](#privacy)
 
-Commands: `/start`, `/plan`, `/plan_time 08:00`, `/plan_off`, `/language`, `/forget`, `/help`.
+---
 
-## Sarvam products used, and where
+## Using Alfred
 
-| Product | Job | Code |
+### Getting started
+
+1. Open **[@alfredmk_bot](https://t.me/alfredmk_bot)** in Telegram and tap **Start** (or send `/start`).
+2. Alfred introduces itself and asks which area you usually plan around. Reply with your neighbourhood and
+   city, for example `Indiranagar, Bengaluru` or `Hoskote, Bengaluru`. Alfred remembers it.
+3. Ask for what you want, in text or as a voice note.
+
+You never need exact commands for planning: just talk to it.
+
+### What you can ask
+
+| You say | Alfred does |
+| --- | --- |
+| "Chinese dinner tomorrow at 8 for 2 in Indiranagar" | Finds Chinese places nearby, asks you to pick one, then offers to call and book |
+| "Kal shaam 6 baje haircut" (voice note) | Finds barbers or salons nearby and adds the haircut to your plan; no call needed |
+| "I want to eat Andhra style biryani" | Asks when and for how many, then searches |
+| "What's my plan for tomorrow?" | Lists tomorrow's plan |
+| "Move the haircut to 7" | Changes the plan item |
+| "Cancel dinner" (a table booked by Alfred) | Offers to **phone the restaurant to cancel** |
+| "Move my dinner to Monday 8 PM" (a booked table) | Offers to **phone the restaurant to move it** |
+| A photo of a wedding card, ticket or appointment slip | Reads the date, time and place, and offers to add it to your plan |
+
+Alfred understands mixed languages ("Hinglish") and replies in the language and script you use: write
+in Roman Hindi and it answers in Roman Hindi.
+
+### Choosing a place
+
+Alfred searches places within about 2.5 km of the area you mention (or your saved area) and shows up to
+three, each with a short reason, for example *"0.7 km away, chinese, open at 20:00"*. Reply with the name of
+the one you want, or tap it if Alfred shows buttons. If none fits, ask for something else ("something
+closer", "a pure veg place").
+
+Place data comes from OpenStreetMap, which has no ratings or prices, and many places don't list opening
+hours or phone numbers.
+
+### Booking a table by phone
+
+1. After you pick a place, Alfred sends an **approval card**: *"Shall I call Spicy Corner and book a table
+   for 2 on Sunday, 27 December at 20:00?"* with **Book** and **Don't book** buttons.
+2. **Nothing is dialled until you tap Book.** A clear typed "yes, go ahead" also works, but if Alfred is not
+   sure you meant yes, it asks you to tap the button.
+3. Alfred's AI voice agent calls the restaurant. It says it is an AI assistant calling on your behalf, asks
+   for the table, and reads the booking back before hanging up. It only shares your first name, the party
+   size, the date and the time.
+4. About a minute after the call you get the result:
+   - **"Table confirmed by phone…"**: the booking is added to your plan.
+   - **Declined, not reached or unclear**: Alfred tells you what happened, gives you the restaurant's number,
+     and offers **Try another place**. It never redials on its own.
+
+A booking is marked confirmed only when the voice agent heard a clear yes **and** the agreed time is one
+you approved **and** an independent check of the call transcript (Sarvam Prism) agrees.
+
+If the place lists a second-choice time you approved ("8, or 8:30 if 8 is full"), the agent asks for that
+once. It never accepts any other time on your behalf.
+
+### Cancelling or moving a booked table
+
+Say *"cancel dinner"* or *"move dinner to tomorrow 9 PM"*. Alfred sends a card such as *"Shall I call Spicy
+Corner to cancel your table for 2 on Sunday, 27 December at 19:00?"* with **Yes, call them** and **Don't
+call**. After you tap, the agent phones the restaurant:
+
+- **Cancel confirmed**: the booking and the plan item are removed.
+- **Move confirmed**: your plan shows the new time; the old slot is removed.
+- **Anything else** (no answer, refused, unclear): your original booking stays in the plan, and Alfred gives
+  you the number to call yourself.
+
+### Your day plan
+
+- `/plan` shows today's plan (and tomorrow's after 6 PM), as text and a voice note.
+- Every morning (08:00 by default) Alfred sends the day's plan on its own.
+- `/plan_time 07:30` changes the time; `/plan_off` stops the morning plan.
+- Alfred warns you when two plans overlap or leave less than 30 minutes to get from one place to another.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `/start` | Welcome message and the area question |
+| `/plan` | Today's plan, as text and voice |
+| `/plan_time HH:MM` | Morning plan time, for example `/plan_time 08:00` |
+| `/plan_off` | Stop the morning plan |
+| `/language` | Choose your language with buttons |
+| `/forget` | Delete everything Alfred stores about you (asks to confirm) |
+| `/help` | Examples and commands |
+
+### Good to know
+
+- **Calls run between 9:00 and 21:30 IST**, only while the place is open (when its hours are known), and only
+  for times at least 30 minutes away. A cancellation can be made right up to the booked time.
+- **Daily limits per person:** 100 messages, 10 minutes of voice notes, 20 place searches, 10 photos. There
+  is no limit on calls per person; at most 3 calls run at the same time across all users.
+- **Test mode:** while the bot runs with `APP_ENV=dev` (as during the hackathon demo), every call rings the
+  operator's own phone instead of the restaurant.
+
+---
+
+## Sarvam products used
+
+| Product | Job in Alfred | Code |
 | --- | --- | --- |
-| Sarvam 105B | Planner model; also a direct `chat.completions` call that turns photo text into a dated plan item | `scripts/deploy_agent.py`, `app/photos.py` |
-| Managed Agents (Cowork) | Runs planner sessions, function tools, follow-up questions (`clarify`) and web search | `app/agent.py`, `app/tools.py`, `agents/planner.md` |
-| Dictate | Voice notes to clean text (clips and jobs) | `app/sarvam.py`, `app/handlers.py` |
-| Saaras v4 | Fallback transcription when Dictate is overloaded | `app/sarvam.py` |
-| Sarvam Prism | Typed approvals ("haan kar do"), ranking places, checking the call outcome | `app/bookings.py`, `app/places.py` |
-| Mayura / Sarvam Translate | Fixed messages in the user's language and script, cached | `app/i18n.py`, `scripts/warm_translations.py` |
-| Bulbul v4 Flash | Spoken morning plan (Ogg/Opus, Telegram's native voice note) | `app/plan.py`, `app/sarvam.py` |
-| Voice Agents | The single booking call, its result webhook and analytics | `app/bookings.py`, `agents/caller.md` |
-| Document AI | Reads invitations, tickets and slips | `app/photos.py` |
-| Token Factory (Clef) | Grades the scripted test conversations | `scripts/run_evals.py` |
-| Language identification | Picks the user's language and script | `app/sarvam.py` |
+| **Sarvam 105B** | The planner's model; also a direct `chat.completions` call that turns photo text into a dated plan item | `scripts/deploy_agent.py`, `app/photos.py` |
+| **Managed Agents** (Cowork platform) | Runs one planner session per user per day, with function tools, follow-up questions (`clarify`) and web search | `app/agent.py`, `app/tools.py`, `agents/planner.md` |
+| **Dictate** | Voice notes to clean text, keeping only the corrected version of "5, no, 6 baje" | `app/sarvam.py`, `app/handlers.py` |
+| **Saaras v4** | Backup transcription when Dictate is overloaded | `app/sarvam.py` |
+| **Sarvam Prism** | Checks typed approvals, ranks places, and independently checks every call outcome | `app/bookings.py`, `app/places.py` |
+| **Mayura / Sarvam Translate** | Fixed messages in the user's language and script, translated once and cached | `app/i18n.py`, `scripts/warm_translations.py` |
+| **Bulbul v4 Flash** | The spoken day plan, as a native Telegram voice note | `app/plan.py`, `app/sarvam.py` |
+| **Voice Agents** | The phone calls to book, cancel or move a table; result webhook and analytics | `app/bookings.py`, `agents/caller.md` |
+| **Document AI** | Reads invitations, tickets and appointment slips | `app/photos.py` |
+| **Token Factory (Clef)** | Grades the scripted test conversations | `scripts/run_evals.py` |
+| **Language identification** | Detects the user's language and script | `app/sarvam.py` |
+
+---
 
 ## How it works
 
-One FastAPI service and one PostgreSQL database, both in Docker. Telegram and Sarvam post to three routes
-that only save an event row and return 200; a worker in the same process does the work, so nothing is lost
-on a restart. PostgreSQL is also the queue. The planner can only *propose* a booking; plain code checks the
-saved approval, runs the gate (limits, allowlist, opening hours) and places exactly one call.
-
-- [agents/planner.md](agents/planner.md) and [agents/caller.md](agents/caller.md): the two agents' instructions.
-
 ```
-app/main.py      routes (/telegram, /calls/{token}, /healthz), starts the worker
-app/worker.py    event queue, dispatcher, clock loop (morning plans, expiry, cleanup)
-app/handlers.py  commands, limits, voice notes, button taps
-app/agent.py     planner sessions and turns      app/tools.py     the planner's functions
-app/bookings.py  approval, gate, call, result     app/places.py    OpenStreetMap places
-app/plan.py      plan items, clashes, day plan    app/photos.py    photo to plan item
-app/sarvam.py    Sarvam model APIs                app/i18n.py      templates and translations
-app/telegram.py  Bot API
+Telegram ──webhook──▶ FastAPI routes ──▶ events table (PostgreSQL) ──▶ worker
+                                                                         │
+     ┌───────────────────────────────────────────────────────────────────┤
+     ▼                    ▼                     ▼                         ▼
+ Managed Agents      Dictate / Saaras      OpenStreetMap            Voice Agents ──call──▶ restaurant
+ (planner, 105B)     Prism, Mayura,        (Nominatim,                   │
+                     Bulbul, Doc AI         Overpass)                    └──result──▶ /calls/{token}
 ```
 
-## Setup
+- **One FastAPI service and one PostgreSQL database**, both in Docker. The three routes (`/telegram`,
+  `/calls/{token}`, `/healthz`) only save an event and return immediately; a worker in the same process does
+  the work. PostgreSQL is also the queue, so nothing is lost on a restart.
+- **The planner** is a Sarvam Managed Agent running `sarvam-105b`. It understands requests, asks follow-up
+  questions and calls seven of our functions (search places, read the plan, save and remove plan items,
+  propose a booking, propose a cancel or move, save the user's area). It can only *propose* a call.
+- **The call gate is plain code.** A call is placed only after a saved approval, through a single database
+  update that can succeed once, after checks on hours, timing and concurrency. Exactly one call per approval,
+  never a redial. The phone number always comes from the place data, never from the model or a message.
+- **Every user is separate.** Each Telegram account gets its own row, plan, bookings and its own planner
+  session; every tool and button tap is checked against its owner.
+- **Times** are stored in UTC and shown in IST.
 
-You need Docker, [uv](https://docs.astral.sh/uv/), a Telegram account, and a Sarvam account. Place search uses
-OpenStreetMap, which needs no key.
+```
+app/main.py      routes, starts the worker            app/worker.py    event queue, dispatcher, clock loop
+app/handlers.py  commands, limits, voice, taps         app/agent.py     planner sessions and turns
+app/tools.py     the planner's functions               app/bookings.py  approval, gate, calls, results
+app/places.py    OpenStreetMap search and hours        app/plan.py      plan items, clashes, day plan
+app/sarvam.py    Sarvam model APIs                     app/i18n.py      message templates, translations
+app/photos.py    photo to plan item                    app/telegram.py  Telegram Bot API
+agents/planner.md  the planner's instructions          agents/caller.md the phone agent's instructions
+```
 
-### 1. Create the Telegram bot
+---
 
-1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, pick a name and a username.
-2. Copy the token it gives you (`123456:ABC...`). That is `TELEGRAM_BOT_TOKEN`.
-3. Make a random webhook secret: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`. That is
-   `TELEGRAM_WEBHOOK_SECRET`.
+## Run your own Alfred
 
-### 2. Fill `.env`
+This sets up your own copy of the bot, with your own Telegram bot, Sarvam account and phone number. Allow
+about an hour, plus the time for phone-number KYC.
+
+### What you need
+
+| Need | Why | Cost |
+| --- | --- | --- |
+| A Linux or macOS machine (or a VM) with **Docker** and **[uv](https://docs.astral.sh/uv/)** | Runs the app and database | Free |
+| A **Telegram** account | To create the bot | Free |
+| A **Sarvam** account ([indus.sarvam.ai](https://indus.sarvam.ai)) with credits | All AI and calls | Pay as you go, from credits |
+| **Claude Code** (optional) | Easiest way to create the phone agent through Sarvam's MCP server | — |
+| A **Sarvam phone number** (optional) | Only for phone calls | ₹59 per 30 days, from credits |
+
+Place search uses OpenStreetMap and needs no key.
+
+### Step 1: Get the code
 
 ```bash
+git clone https://github.com/Mayank-0518/Alfred.git
+cd Alfred
 cp .env.example .env
+uv sync                       # installs Python 3.12 dependencies for the scripts and tests
 ```
 
-Fill in the values as you go through the steps below. `.env` is git-ignored; never commit it.
+All commands below run from this folder. Keep `.env` private: it holds your keys and is git-ignored.
 
-### 3. Sarvam dashboard
+### Step 2: Create the Telegram bot
 
-1. Sign in to the Sarvam dashboard ([indus.sarvam.ai](https://indus.sarvam.ai/key-management)), create an API key and put it in
-   `SARVAM_API_KEY` (used by every model API and by Managed Agents).
-2. **Privacy, before any real user:** Settings → Workspace → Data policy → Model APIs → **No retention
-   (0 days)**, and Settings → Organisation → General → turn **Model training** off. Neither is retroactive.
-3. For calls (optional at first): in Voice Agents → Settings, create an API key (`SARVAM_VOICE_API_KEY`) and
-   copy the org and workspace IDs (`SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID`). You also need a phone number
-   (KYC) or your own telephony connection.
+1. In Telegram, open **@BotFather** (blue tick) and send `/newbot`.
+2. Choose a display name (for example `Alfred`) and a username ending in `bot`.
+3. Copy the token BotFather gives you into `.env`:
+   ```dotenv
+   TELEGRAM_BOT_TOKEN=123456789:AAH...
+   ```
+   Paste it exactly, with no spaces.
+4. Set a webhook secret: any random string of 32+ characters, for example the output of
+   `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`:
+   ```dotenv
+   TELEGRAM_WEBHOOK_SECRET=...
+   ```
 
-### 4. Place search
+### Step 3: Set up Sarvam
 
-Nothing to set up: Nominatim and Overpass (OpenStreetMap) are free and need no key. OpenStreetMap has no
-ratings or prices and few phone numbers, so while `APP_ENV=dev` a place without a listed number can still be
-"called": every call goes to `CALL_TEST_NUMBER` anyway. With `APP_ENV=prod` only places with a listed number
-can be booked by phone.
+1. In the Sarvam dashboard ([key management](https://indus.sarvam.ai/key-management)), create an API key and put it in `.env`:
+   ```dotenv
+   SARVAM_API_KEY=...
+   ```
+   This one key is used for the speech, translation, Prism, Document AI and chat APIs and for Managed Agents.
+2. **Privacy settings (do this first):** under Settings → Workspace → Data policy, set **Model APIs
+   retention to 0 days**; under Settings → Organisation → General, turn **model training off**. Neither
+   change applies to data sent before it.
 
-### 5. Start the database and the app
+### Step 4: Start the database and the app
 
 ```bash
-docker compose up -d --build
-curl localhost:8000/healthz        # {"ok":true}
+systemctl --user start docker-desktop   # if you use Docker Desktop on Linux and it isn't running
+docker compose up -d                    # starts PostgreSQL and the app; the app applies migrations on start
+curl localhost:8000/healthz             # → {"ok":true}
 ```
 
-The app runs the database migrations on start. `uv sync` once on the host so the scripts below can run.
+### Step 5: Give the app a public HTTPS address
 
-### 6. A public HTTPS address
+Telegram and Sarvam must be able to reach the app over HTTPS.
 
-Telegram and Sarvam must reach the app over HTTPS.
+**Quick tunnel (testing, no account):**
 
-- **Quick tunnel (testing):** `docker run --rm --network day-planner_default cloudflare/cloudflared:latest
-  tunnel --no-autoupdate --url http://app:8000` (or `cloudflared tunnel --url http://localhost:8000` if
-  installed). Copy the `https://….trycloudflare.com` address into `PUBLIC_URL`. It changes on every
-  restart; re-run step 7 when it does.
-- **Named tunnel (stable):** create a tunnel in Cloudflare Zero Trust pointing at `http://app:8000`, put its
-  token in `TUNNEL_TOKEN` and its hostname in `PUBLIC_URL`, then `docker compose --profile tunnel up -d`.
+```bash
+docker run -d --name dp-tunnel --network alfred_default --restart unless-stopped \
+  cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://app:8000
+docker logs dp-tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
+```
 
-Restart the app after changing `.env`: `docker compose up -d app`.
+The network name is `<folder name>_default`: `alfred_default` if you cloned into `Alfred`; check with
+`docker network ls`. Put the printed address in `.env`, then restart the app so call results use it:
 
-### 7. Point Telegram at the app
+```dotenv
+PUBLIC_URL=https://random-words.trycloudflare.com
+```
+```bash
+docker compose up -d app
+```
+
+The quick-tunnel address **changes every time the tunnel restarts**; repeat this step and step 6 when it
+does.
+
+**Permanent address (demo or production):** create a named tunnel in a free Cloudflare account (Zero Trust →
+Networks → Tunnels) pointing at `http://app:8000`, put its token in `TUNNEL_TOKEN` and run
+`docker compose --profile tunnel up -d`. Or put Caddy in front of `127.0.0.1:8000` on a VM with a domain.
+
+### Step 6: Connect Telegram to the app
 
 ```bash
 uv run python -m scripts.set_webhook
 ```
 
-It sets the webhook to `PUBLIC_URL/telegram` with your secret, registers the command menu and prints the
-webhook info.
+This points Telegram at `PUBLIC_URL/telegram` with your secret, sets the bot's command menu, and prints
+Telegram's view of the connection (check that `url` is right and there is no `last_error_message`).
 
-### 8. Deploy the planner agent
+### Step 7: Create the planner agent
 
 ```bash
-uv run python -m scripts.deploy_agent     # prints: created: agent_id=... version=1
+uv run python -m scripts.deploy_agent
 ```
 
-Put the printed ID in `SARVAM_AGENT_ID` and restart the app (`docker compose up -d app`). Re-run it
-whenever `agents/planner.md` or the tools change; it does nothing if nothing changed.
+This creates (or updates) a Managed Agent named `day-planner` in your Sarvam account from
+`agents/planner.md`, with the model `sarvam-105b`, our seven function tools, and only the `clarify` and
+`web_search` built-in tools. It prints the agent ID. Put it in `.env` and restart the app:
 
-### 9. Translate the fixed messages
+```dotenv
+SARVAM_AGENT_ID=01M...
+```
+```bash
+docker compose up -d app
+```
+
+Run the script again whenever you edit `agents/planner.md` or the tools; it saves and deploys a new version.
+A new version reaches new conversations (each user gets a new one every day).
+
+### Step 8: Translate the fixed messages (optional, recommended)
 
 ```bash
 uv run python -m scripts.warm_translations
 ```
 
-Translates every template into the 10 other core languages (and Roman-script Hindi) once, about a minute
-per language. Missing translations are otherwise done on first use.
+Translates every fixed message into the 10 Indian languages once (about 20 minutes, kept under Sarvam's
+60-requests-a-minute limit) and caches them. Without it, messages are translated the first time each one is
+needed.
 
-Now message your bot `/start`. Planning, search and the morning plan work without the phone agent.
+**Now try it:** message your bot `/start`, give your area, and ask for a plan. Everything except phone calls
+works at this point.
 
-### 10. The phone agent (booking calls)
+### Step 9: Phone calls
 
-1. Create the agent from [agents/caller.md](agents/caller.md) with the Voice Agents MCP server
-   (`claude mcp add --transport http sarvam-voice-agents https://mcp.sarvam.ai/voice-agents`, then
-   `configure_agent` and `commit`) or in the dashboard. The file has the greeting, instructions, input and
-   output variables and settings, and the exact steps.
-2. Fill `SARVAM_CALL_APP_ID`, `SARVAM_CALL_APP_VERSION`, `SARVAM_CONNECTION_ID` and `SARVAM_CALL_NUMBER`.
-3. Enable calls **for yourself only, ringing your own phone**:
+#### 9a. Voice Agents access
 
-   ```dotenv
-   APP_ENV=dev                       # outside prod every call goes to CALL_TEST_NUMBER, never the restaurant
-   CALLS_ENABLED=true
-   CALL_USER_ALLOWLIST=123456789     # your Telegram user ID (ask @userinfobot)
-   CALL_TEST_NUMBER=+9198XXXXXXXX    # your phone, E.164
-   ```
+In the Sarvam dashboard, open **Voice Agents**:
 
-   Restart the app, ask the bot to book a table, tap **Book**, and play the restaurant. Only when that works
-   end to end, set `APP_ENV=prod` so calls go to the restaurant's listed number.
+1. **Settings → API Key**: create a key (it starts with `sk_samvaad_`). This is separate from the Sarvam API
+   key.
+2. Copy your **org ID** and **workspace ID** (in the dashboard URL or Settings).
 
-### 11. Tests and evals
+```dotenv
+SARVAM_VOICE_API_KEY=sk_samvaad_...
+SARVAM_ORG_ID=...
+SARVAM_WORKSPACE_ID=...
+```
+
+#### 9b. Rent a phone number
+
+Voice Agents → **Deploy → Phone Numbers → Add Connection → Rent from Sarvam → Individual**, complete KYC,
+then buy a number. It is paid from your Sarvam credits (₹59 per 30 days, renewing automatically; keep enough
+credit or the number is released). Twilio cannot be used for Indian restaurants: it does not allow outbound
+calls from Indian numbers.
+
+#### 9c. Create the phone agent
+
+The phone agent can only be created through Sarvam's dashboard or its MCP server, not the REST API.
+[`agents/caller.md`](agents/caller.md) holds everything it needs: the greeting, the instructions for
+booking, cancelling and moving, the per-call variables, the result variables, the voice and the settings.
+
+With Claude Code:
 
 ```bash
-docker compose up -d db                 # creates the planner_test database on first start
-uv run pytest -q                        # real PostgreSQL, fakes for every outside API; no message, no call
+claude mcp add --transport http sarvam-voice-agents https://mcp.sarvam.ai/voice-agents
+```
+
+Restart Claude Code in that folder, type `/mcp`, choose **sarvam-voice-agents → Authenticate** and sign in
+(the sign-in lasts 24 hours). Then ask Claude to create the agent from `agents/caller.md`. It should:
+
+1. Create the agent with the input variables (`place_name`, `party_size`, `booking_date`, `booking_time`,
+   `fallback_time`, `customer_first_name`, `note`, `call_purpose`, `original_date`, `original_time`) and the
+   result variables (`booking_outcome`, `agreed_time`, `notes`), the languages, the voice and the greeting.
+2. Add the instructions, the voicemail message and the silence nudges.
+3. Test it in text chat, then **commit** a version.
+4. Read the connection ID and number with the `telephony` tool.
+
+Fill in the results:
+
+```dotenv
+SARVAM_CALL_APP_ID=Alfred-Tabl-...
+SARVAM_CALL_APP_VERSION=2            # the committed version number
+SARVAM_CONNECTION_ID=...
+SARVAM_CALL_NUMBER=+9180XXXXXXXX     # the number you rented, E.164
+```
+
+Without Claude Code, create the same agent by hand in the Voice Agents dashboard from `agents/caller.md`.
+
+#### 9d. Turn calls on, safely
+
+Start in test mode, where every call rings **your own phone**:
+
+```dotenv
+APP_ENV=dev                      # outside prod, every call goes to CALL_TEST_NUMBER
+CALLS_ENABLED=true
+CALL_TEST_NUMBER=+9198XXXXXXXX   # your mobile, E.164
+CALL_USER_ALLOWLIST=*            # * = anyone may trigger calls; or comma-separated Telegram user IDs
+```
+
+```bash
+docker compose up -d app
+```
+
+Ask your bot for a table, tap **Book**, and answer your phone as the restaurant. When the whole flow works
+(the result arrives in Telegram and the booking appears in `/plan`), you can set `APP_ENV=prod` so calls go
+to the restaurant's listed number. Keep in mind that in prod, anyone allowed by `CALL_USER_ALLOWLIST` can
+make your number phone real businesses.
+
+### Step 10 (optional): Run it on a server
+
+Running on your laptop works, but the bot stops when the laptop sleeps. For an always-on bot, use any small
+Linux VM (1 GB RAM is enough) that never sleeps:
+
+1. Install Docker, clone the repo, copy your `.env`.
+2. Change the database password in `compose.yaml` (both `POSTGRES_PASSWORD` and the app's `DATABASE_URL`).
+   The database port is only bound to 127.0.0.1.
+3. Set up a permanent HTTPS address (named Cloudflare tunnel or Caddy) and put it in `PUBLIC_URL`.
+4. `docker compose up -d --build` (add `--profile tunnel` for the named tunnel), then step 6.
+5. Back up daily: `docker compose exec db pg_dump -U planner planner | gzip > backup-$(date +%F).sql.gz`.
+
+Run exactly **one** app container: the queue and the clock loop assume a single process. Free hosts that
+sleep when idle won't work, because the morning plans and call follow-ups run on a timer.
+
+### All settings
+
+| Variable | Needed for | Notes |
+| --- | --- | --- |
+| `APP_ENV` | Calls | `dev` (calls ring `CALL_TEST_NUMBER`) or `prod` (calls ring the restaurant) |
+| `PUBLIC_URL` | Telegram, calls | Public HTTPS address of the app, no trailing slash |
+| `DATABASE_URL` | Scripts, tests | Compose sets the app's own value |
+| `TELEGRAM_BOT_TOKEN` | Everything | From @BotFather |
+| `TELEGRAM_WEBHOOK_SECRET` | Everything | Random 32+ characters |
+| `SARVAM_API_KEY` | Everything | Sarvam dashboard |
+| `SARVAM_AGENT_ID` | Planner | Printed by `scripts.deploy_agent` |
+| `SARVAM_VOICE_API_KEY`, `SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID` | Calls | Voice Agents settings |
+| `SARVAM_CALL_APP_ID`, `SARVAM_CALL_APP_VERSION` | Calls | The committed phone agent |
+| `SARVAM_CONNECTION_ID`, `SARVAM_CALL_NUMBER` | Calls | Your rented number |
+| `CALLS_ENABLED` | Calls | `true` to allow calls at all |
+| `CALL_USER_ALLOWLIST` | Calls | `*` for everyone, or Telegram user IDs |
+| `CALL_TEST_NUMBER` | Calls in dev | Your own phone, E.164 |
+| `TUNNEL_TOKEN` | Named tunnel | Only for `--profile tunnel` |
+| `LIMIT_MESSAGES`, `LIMIT_VOICE_SECONDS`, `LIMIT_SEARCHES`, `LIMIT_PHOTOS` | Abuse limits | Per person per day; defaults 100, 600, 20, 10 |
+| `LIMIT_CALLS` | Calls | Per person per day; `0` (default) = no limit |
+| `MAX_CONCURRENT_CALLS` | Calls | Calls running at once across all users; default 3 (Sarvam's pay-as-you-go cap is 4) |
+
+Leave a value blank (nothing after `=`) to use its default. Put comments on their own lines.
+
+---
+
+## Day-to-day operations
+
+| Task | Command |
+| --- | --- |
+| Start everything | `docker compose up -d` then `docker start dp-tunnel` |
+| Check health | `curl localhost:8000/healthz` and `docker compose ps` |
+| Follow the logs | `docker compose logs -f app` |
+| After changing `.env` | `docker compose up -d app` |
+| After changing code | `docker compose up -d --build app` |
+| After the tunnel restarts | Update `PUBLIC_URL`, `docker compose up -d app`, `uv run python -m scripts.set_webhook` |
+| After editing `agents/planner.md` | `uv run python -m scripts.deploy_agent` |
+| After editing the phone agent | Commit a new version on Sarvam and update `SARVAM_CALL_APP_VERSION` |
+| Stop everything (data kept) | `docker compose down` and `docker stop dp-tunnel` |
+| Delete all data | `docker compose down -v` (irreversible) |
+
+---
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| The bot doesn't reply at all | Tunnel address changed, or the app is down | Check `docker compose ps`; update `PUBLIC_URL` and rerun `scripts.set_webhook` |
+| `scripts.set_webhook` fails with 401 or 404 | Wrong bot token (often a stray space) | Copy the token again from @BotFather → `/mybots` → API Token |
+| Replies like "Sorry, something went wrong" | A Sarvam or OpenStreetMap error | `docker compose logs app`; events retry 3 times |
+| "The service is paused" | Sarvam credits are used up (HTTP 402) | Top up credits |
+| Searches find nothing | The area matched a different place with the same name | Use a more specific area ("Hoskote, Bengaluru"); Alfred also retries other spellings |
+| Book says calls are off | `CALLS_ENABLED=false`, `CALL_TEST_NUMBER` empty in dev, or the phone agent version is blank | Fill step 9 settings and restart the app |
+| The call happens but no result arrives | `PUBLIC_URL` is stale | Update it; Alfred also checks Sarvam's analytics 10 minutes after each call |
+| Old planner behaviour after editing instructions | Today's conversation still runs the old version | Wait for the next day, or send `/forget` |
+
+---
+
+## Tests and evals
+
+```bash
+docker compose up -d db          # also creates the planner_test database on first start
+uv run pytest -q                 # 220+ tests on a real PostgreSQL; every outside service is faked
 uv run ruff check .
 ```
 
-`TEST_DATABASE_URL` picks another test database. The evals talk to the real planner and need
-`SARVAM_API_KEY` and `SARVAM_AGENT_ID`. They fake Telegram, never
+The tests never send a message or place a call. `TEST_DATABASE_URL` picks another test database.
+
+The evals talk to the real planner (they need `SARVAM_API_KEY` and `SARVAM_AGENT_ID`), fake Telegram, never
 place a call, and grade 20 scripted conversations in five languages with Clef:
 
 ```bash
-uv run alembic upgrade head             # against DATABASE_URL in .env
-uv run python -m scripts.run_evals      # writes evals/results-<time>.csv
-uv run python -m scripts.run_evals --only hi-01,kn-02
+uv run python -m scripts.run_evals                # writes evals/results-<time>.csv
+uv run python -m scripts.run_evals --only hi-01   # one script
 ```
 
-### 12. Deploy to a VM
+---
 
-Any small always-on Linux VM works (the clock loop must not sleep):
+## Costs
 
-1. Install Docker, clone the repo and copy your `.env` (with `PUBLIC_URL` set to the final hostname). The
-   database password in `compose.yaml` is for local use; change it there (both `POSTGRES_PASSWORD` and the
-   app's `DATABASE_URL`) on a shared machine. The database port is bound to 127.0.0.1 only.
-2. HTTPS: the named Cloudflare tunnel profile (no open ports), or Caddy in front of `127.0.0.1:8000`.
-3. `docker compose up -d --build` (plus `--profile tunnel` if used), then steps 7–9 once.
-4. Back up the database daily: `docker compose exec db pg_dump -U planner planner | gzip > backup.sql.gz`.
+Approximate Sarvam prices (pay as you go, before GST):
 
-Or run only the `app` service anywhere that runs a container, with `DATABASE_URL` pointing at a managed
-PostgreSQL. Run exactly one always-on replica: the event queue and clock assume a single process (no
-autoscaling, no scale-to-zero), and deploys must stop the old container before starting the new one
-(recreate, not rolling), or in-flight events run twice.
+| Item | Price |
+| --- | --- |
+| Phone call (Voice Agents + Sarvam line) | ₹3.50 per minute + ₹0.20 per 30 seconds; a 2-minute call ≈ ₹7.80 |
+| Phone number | ₹59 per 30 days |
+| Planner (sarvam-105b) | ₹10 input / ₹25 output per million tokens |
+| Voice note transcription (Dictate) | ₹0.50 per minute |
+| Spoken plan (Bulbul) | ₹2 per 1,000 characters |
+| Translation | ₹2 per 1,000 characters, once per message and language |
+| Prism checks | ₹4 per million input tokens |
+
+OpenStreetMap search is free; please keep usage light, as its public servers ask.
+
+---
 
 ## Privacy
 
-- Our database holds your Telegram chat ID, first name, language, home area, plans and bookings. `/forget`
-  deletes all of it and your Sarvam planner sessions.
-- Voice notes and photos are processed in memory and never stored by us. Call transcripts are read once to
-  check the result and not saved. Logs hold IDs and timings, never message text or phone numbers.
-- Sarvam never gets your Telegram ID. The restaurant hears only your first name, party size, date and time.
-- **What Sarvam keeps:** the planner conversation lives in a Managed Agents session (one per day, deleted by
-  `/forget`; old ones are deleted after 7 days). Model API inputs (speech, translation, Prism) are kept per
-  the dashboard retention setting: set it to 0 days (step 3), otherwise Sarvam keeps them indefinitely.
-  **Document AI keeps uploaded photos for 8–45 days** and this can't be changed. **Voice Agents keeps call
-  recordings and transcripts** per the workspace's Voice Agents retention setting (at least 1 day), and
-  `/forget` cannot delete calls already made.
+- Alfred stores your Telegram ID, first name, language, area, plans and bookings, and nothing else. Voice
+  notes, photos and call transcripts are processed in memory and never saved by Alfred.
+- Sarvam never receives your Telegram ID or username. The restaurant hears only your first name, the party
+  size, the date and the time.
+- **What Sarvam keeps:** model API inputs follow the workspace retention setting (set it to 0 days, step 3);
+  Document AI keeps uploaded photos for 8–45 days; Voice Agents keeps call recordings and transcripts per its
+  own retention setting, and `/forget` cannot delete calls already made.
 - OpenStreetMap (Nominatim, Overpass) receives place search queries (what and where), not who asked.
+- `/forget` deletes your plans, bookings, conversation history and profile from Alfred and Sarvam's planner.

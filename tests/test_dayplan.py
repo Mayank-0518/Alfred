@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from datetime import time as dtime
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app import db, i18n, plan, sarvam, telegram
 from app.db import Booking, Place, PlanItem, User
@@ -117,7 +117,7 @@ async def test_clashes_overlap_and_travel_gap():
     assert d2 == {"item_id": d["item_id"], "clashes": []}
 
 
-async def test_booked_item_only_title_changes_and_remove_reports_booking():
+async def test_booked_item_only_title_changes_and_remove_refuses():
     user = await make_user()
     await _place()
     booking = await _booking(user)
@@ -136,24 +136,19 @@ async def test_booked_item_only_title_changes_and_remove_reports_booking():
     moved = await plan.save_item(
         user, title="Dinner", kind="meal", day=DAY, start=dtime(20, 0), item_id=item_id
     )
-    assert moved == {"error": "booked_time_fixed"}
+    assert moved == {"error": plan.BOOKED}
     renamed = await plan.save_item(
         user, title="Anniversary dinner", kind="meal", day=DAY, start=dtime(19, 30), item_id=item_id
     )
     assert renamed["item_id"] == item_id
     assert (await plan.get_items(user, DAY, DAY))[0]["title"] == "Anniversary dinner"
 
-    assert await plan.remove_item(user, item_id) == {
-        "removed": True,
-        "booked": True,
-        "place": "Toit",
-        "phone": "+918000000001",
-    }
-    assert await plan.get_items(user, DAY, DAY) == []
-    assert await plan.remove_item(user, item_id) == {"error": "not_found"}
+    # Removing an upcoming booked table never cancels it silently: that takes propose_booking_change.
+    assert await plan.remove_item(user, item_id) == {"error": plan.BOOKED}
+    assert len(await plan.get_items(user, DAY, DAY)) == 1
 
 
-async def test_remove_plain_item_and_dialled_number_fallback():
+async def test_remove_plain_item_and_past_booked_item():
     user = await make_user()
     await _place(phone=None)
     plain = await plan.save_item(user, title="Walk", kind="other", day=DAY, start=dtime(7, 0))
@@ -161,7 +156,10 @@ async def test_remove_plain_item_and_dialled_number_fallback():
     booking = await _booking(user)
     item_id = await plan.add_booked_item(booking, dtime(19, 0))
     assert (await plan.get_items(user, DAY, DAY))[0]["title"] == "Toit"
-    assert (await plan.remove_item(user, item_id))["phone"] == "+918000000009"
+    async with db.session() as s, s.begin():  # once its time has passed, a booked item can be removed
+        await s.execute(update(PlanItem).where(PlanItem.id == item_id).values(starts_at=now_utc()))
+    assert await plan.remove_item(user, item_id) == {"removed": True}
+    assert await plan.remove_item(user, item_id) == {"error": "not_found"}
 
 
 async def test_send_day_plan_text_voice_and_mark_sent(fakes):

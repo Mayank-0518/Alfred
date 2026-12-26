@@ -40,11 +40,16 @@ TEMPLATES: dict[str, str] = {
     "plan_time.off": "Morning plans are off. /plan_time 08:00 turns them back on.",
     # approval card and booking results
     "approval.ask": "Shall I call {place} and book a table for {n} on {date} at {time}?",
+    "approval.cancel_ask": "Shall I call {place} to cancel your table for {n} on {date} at {time}?",
+    "approval.move_ask": "Shall I call {place} to move your table for {n} from {old_date} at {old_time} "
+                         "to {date} at {time}?",
     "approval.fallback": "If {time} is full, {fallback} is fine.",
     "approval.note": "I'll also tell them: {note}",
     "approval.book": "Book",
     "approval.dont": "Don't book",
-    "approval.tap_please": "To be safe, please tap Book to confirm the call.",
+    "approval.call_yes": "Yes, call them",
+    "approval.call_no": "Don't call",
+    "approval.tap_please": "To be safe, please tap the button to confirm the call.",
     "approval.expired": "This request expired. Ask me again if you still want it.",
     "approval.replaced": "Replaced by a newer request.",
     "approval.cancelled": "Okay, I won't call.",
@@ -65,7 +70,15 @@ TEMPLATES: dict[str, str] = {
     "booking.reason.closed_now": "they're closed right now",
     "booking.reason.too_late": "it's too close to the booking time",
     "booking.try_another": "Try another place",
-    "booking.tell_restaurant": "Removed. You had a table booked at {place}; please let them know: {phone}",
+    "booking.cancelled_by_phone": "Cancelled by phone: your table at {place} for {n} on {date} at {time}.",
+    "booking.moved_by_phone": "Moved by phone: your table at {place} for {n} is now on {date} at {time}.",
+    "change.declined": "{place} couldn't make that change, so your booking still stands. "
+                       "You can call them: {phone}",
+    "change.unclear": "I called {place} but couldn't confirm the change, so I've kept your booking in the "
+                      "plan as it was. Please call them to check: {phone}",
+    "change.not_reached": "{place} didn't answer, so your booking still stands. You can call them: {phone}",
+    "change.not_called": "I couldn't call {place} ({reason}), so your booking still stands. "
+                         "Their number: {phone}",
     # day plan
     "plan.header": "Your plan for {date}",
     "plan.booked_line": "Table confirmed by phone",

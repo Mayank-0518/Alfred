@@ -217,6 +217,7 @@ async def test_tap_yes_dials_once(f):
     assert body["user_config"]["user_phone_number"] == TEST_PHONE  # never the real number outside prod
     av = body["app_config"]["agent_variables"]
     assert (av["booking_time"], av["fallback_time"], av["party_size"]) == ("1 PM", "1:30 PM", "2")
+    assert not {"call_purpose", "original_date", "original_time"} & set(av)  # unchanged for plain bookings
     assert body["app_config"]["app_overrides"]["initial_bot_message"].startswith("Hello, I'm an AI assistant")
     assert body["webhook_config"]["url"] == f"https://bot.example/calls/{b.call_token}"
     assert f.edits[0][2].startswith("booking.calling")
@@ -305,7 +306,7 @@ async def at_limit(u):
         ("disabled", lambda f, mp, u: mp.setattr(get_settings(), "calls_enabled", False)),
         ("disabled", lambda f, mp, u: mp.setattr(get_settings(), "call_test_number", "")),
         ("not_allowed", lambda f, mp, u: mp.setattr(get_settings(), "call_user_allowlist", "5,6")),
-        ("limit", lambda f, mp, u: at_limit(u)),
+        ("limit", lambda f, mp, u: (mp.setattr(get_settings(), "limit_calls", 3), at_limit(u))[1]),
         ("busy", lambda f, mp, u: busy(u)),
         ("no_phone", lambda f, mp, u: (mp.setattr(get_settings(), "app_env", "prod"), _set_phone(None))[1]),
         ("closed_now", lambda f, mp, u: setattr(f, "open", False)),
@@ -345,6 +346,17 @@ async def _set_booking_time():
         await s.execute(
             update(Booking).values(local_date=soon.date(), time=soon.time().replace(microsecond=0))
         )
+
+
+async def test_no_per_user_cap_by_default(f):
+    assert get_settings().limit_calls == 0
+    u = await make_user()
+    await add_place()
+    b = await add_booking(u, state="approved")
+    async with db.session() as s, s.begin():
+        await db.bump_usage(s, u.id, today_ist(), "call", 50)
+    await bookings.place_call(u, b)
+    assert (await get(b.id)).state == "calling" and len(dials(f)) == 1
 
 
 async def test_stale_place_is_refreshed(f):

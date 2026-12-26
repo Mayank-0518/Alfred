@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 
 from app import db, i18n, sarvam, telegram
 from app.db import Booking, Place, PlanItem, User
-from app.ist import IST
+from app.ist import IST, now_utc
 
 log = logging.getLogger("plan")
 
@@ -23,6 +23,8 @@ TRAVEL_GAP = timedelta(minutes=30)
 # Items the user sees in the plan: drafts (photo, untapped) and cancelled ones are not part of it.
 VISIBLE = ("planned", "booked")
 VOICE_MAX_CHARS = 2500
+# A booked table is moved or cancelled only by a phone call the user approves, never silently.
+BOOKED = "booked_table: use propose_booking_change to move or cancel it"
 
 
 def _utc(day: date, t: dtime) -> datetime:
@@ -115,7 +117,7 @@ async def save_item(
     item_id: int | None = None,
 ) -> dict[str, Any]:
     """Add, or update `item_id`. Returns {"item_id", "clashes": [...]} or {"error": "..."}.
-    A booked item may change only its title (error "booked_time_fixed" otherwise)."""
+    A booked item may change only its title (error BOOKED otherwise)."""
     starts_at = _utc(day, start)
     if end is None:
         ends_at = starts_at + timedelta(minutes=DEFAULT_MINUTES.get(kind, OTHER_MINUTES))
@@ -157,7 +159,7 @@ async def save_item(
                     or (place_id is not None and place_id != item.place_id)
                 )
                 if moved:
-                    return {"error": "booked_time_fixed"}
+                    return {"error": BOOKED}
                 item.title = title
             else:
                 item.title, item.kind, item.starts_at, item.ends_at = title, kind, starts_at, ends_at
@@ -171,31 +173,23 @@ async def save_item(
 
 
 async def remove_item(user: User, item_id: int) -> dict[str, Any]:
-    """Cancel an item. Returns {"removed": True} plus {"booked": True, "place": ..., "phone": ...} if a
-    confirmed booking was attached (the caller tells the user to inform the restaurant),
-    or {"error": "not_found"}."""
+    """Cancel an item. Returns {"removed": True}, {"error": "not_found"}, or {"error": BOOKED} for an
+    upcoming item with a confirmed booking (left as it is; cancelling it takes a call)."""
     async with db.session() as s, s.begin():
-        item = await s.scalar(
-            select(PlanItem)
-            .where(PlanItem.id == item_id, PlanItem.user_id == user.id, PlanItem.status != "cancelled")
-            .with_for_update()
-        )
-        if item is None:
+        row = (
+            await s.execute(
+                select(PlanItem, _booked_clause())
+                .where(PlanItem.id == item_id, PlanItem.user_id == user.id, PlanItem.status != "cancelled")
+                .with_for_update(of=PlanItem)
+            )
+        ).first()
+        if row is None:
             return {"error": "not_found"}
+        item, booked = row
+        if booked and item.starts_at > now_utc():
+            return {"error": BOOKED}
         item.status = "cancelled"
-        out: dict[str, Any] = {"removed": True}
-        if item.booking_id is not None:
-            row = (
-                await s.execute(
-                    select(Booking.dialled_number, Place.name, Place.phone_e164)
-                    .join(Place, Place.place_id == Booking.place_id, isouter=True)
-                    .where(Booking.id == item.booking_id, Booking.state == "confirmed")
-                )
-            ).first()
-            if row is not None:
-                dialled, name, phone = row
-                out |= {"booked": True, "place": name or item.place_name, "phone": phone or dialled}
-        return out
+        return {"removed": True}
 
 
 async def add_booked_item(booking: Booking, agreed: dtime) -> int:

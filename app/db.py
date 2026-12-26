@@ -134,6 +134,7 @@ BOOKING_STATES = (
     "proposed", "approved", "calling", "confirmed", "declined", "unclear",
     "not_reached", "not_called", "cancelled", "expired",
 )
+BOOKING_KINDS = ("book", "cancel", "reschedule")  # cancel/reschedule: a call about original_booking_id
 
 
 class Booking(Base):
@@ -141,11 +142,16 @@ class Booking(Base):
     __table_args__ = (
         CheckConstraint("party_size BETWEEN 1 AND 20", name="party_size_range"),
         CheckConstraint(f"state IN {BOOKING_STATES}", name="booking_state"),
+        CheckConstraint(f"kind IN {BOOKING_KINDS}", name="booking_kind"),
         Index("bookings_user_state", "user_id", "state"),
     )
 
     id: Mapped[int] = _pk()
     user_id: Mapped[int] = _user_fk()
+    kind: Mapped[str] = mapped_column(Text, default="book", server_default="book")
+    original_booking_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("bookings.id", ondelete="SET NULL")
+    )
     place_id: Mapped[str] = mapped_column(Text, ForeignKey("places.place_id"))
     party_size: Mapped[int] = mapped_column(Integer)
     local_date: Mapped[date] = mapped_column(Date)
