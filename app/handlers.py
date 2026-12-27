@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select, update
 
-from app import agent, bookings, db, dub, i18n, photos, plan, sarvam, telegram, worker
+from app import agent, bookings, db, dub, food, i18n, photos, plan, sarvam, telegram, worker
 from app.config import get_settings
 from app.db import Booking, Event, PlannerSession, User
 from app.errors import PermanentError
@@ -93,11 +93,13 @@ async def handle_tg_update(event: Event) -> None:
     elif photo := msg.get("photo"):
         largest = max(photo, key=lambda p: p.get("file_size") or 0)
         await photos.start(
-            user, largest["file_id"], largest["file_unique_id"], event.id, count=_first_attempt(event)
+            user, largest["file_id"], largest["file_unique_id"], event, count=_first_attempt(event),
+            caption=msg.get("caption") or "",
         )
-    elif media := msg.get("video") or msg.get("video_note") or msg.get("audio"):
-        is_video = "audio" not in msg
-        await dub.start(user, media, is_video, event, count=_first_attempt(event))
+    elif media := msg.get("video") or msg.get("video_note"):
+        await food.on_video(user, media, msg.get("caption") or "", event, count=_first_attempt(event))
+    elif media := msg.get("audio"):
+        await dub.start(user, media, False, event, count=_first_attempt(event))
     elif (text := (msg.get("text") or "").strip()).startswith("/"):
         await on_command(user, text, event)
     elif text:

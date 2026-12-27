@@ -47,7 +47,8 @@ You never need exact commands for planning: just talk to it.
 | "Call Croma Indiranagar and ask if the iPhone 16 128 GB is in stock" | Offers to **phone the shop and ask**, then tells you their answer |
 | "Does Apollo Clinic have a slot today?" | Offers to **phone and ask**; nothing is booked |
 | A photo of a wedding card, ticket or appointment slip | Reads the date, time and place, and offers to add it to your plan |
-| A video or audio clip up to 60 s (a food reel in Tamil, a friend's message in Bengali) | **Dubs it into your language** in the speaker's own cloned voice and sends it back |
+| A food reel or a photo of a dish | **Names the dish**, describes it, and finds the nearest places that serve it (then you can book as usual) |
+| Any other video, or an audio clip, up to 60 s (a friend's message in Bengali) | **Dubs it into your language** in the speaker's own cloned voice and sends it back. Add the caption "dub" to dub a food video instead |
 
 Alfred understands mixed languages ("Hinglish") and replies in the language and script you use: write
 in Roman Hindi and it answers in Roman Hindi.
@@ -161,7 +162,7 @@ call**. After you tap, the agent phones the restaurant:
 | **Voice Agents** | The phone calls: book any appointment, cancel, move, ask a question, call back about an offered slot; result webhook and analytics | `app/bookings.py`, `agents/caller.md` |
 | **Document AI** | Reads invitations, tickets and appointment slips | `app/photos.py` |
 | **Content Studio (Dubbing API)** | Dubs a forwarded video or audio clip into the user's language with voice cloning | `app/dub.py` |
-| **Token Factory (Clef)** | Grades the scripted test conversations | `scripts/run_evals.py` |
+| **Token Factory (Gemma 4, Clef)** | Gemma 4 looks at frames of a food reel or a photo and names the dish; Clef grades the scripted test conversations | `app/food.py`, `scripts/run_evals.py` |
 | **Language identification** | Detects the user's language and script | `app/sarvam.py` |
 
 ---
@@ -198,7 +199,7 @@ app/tools.py     the planner's functions               app/bookings.py  approval
 app/places.py    OpenStreetMap search and hours        app/plan.py      plan items, clashes, day plan
 app/sarvam.py    Sarvam model APIs                     app/i18n.py      message templates, translations
 app/photos.py    photo to plan item                    app/telegram.py  Telegram Bot API
-app/dub.py       dub a clip into the user's language
+app/dub.py       dub a clip into the user's language    app/food.py      dish in a reel or photo to nearby places
 agents/planner.md  the planner's instructions          agents/caller.md the phone agent's instructions
 ```
 
@@ -529,7 +530,8 @@ OpenStreetMap search is free; please keep usage light, as its public servers ask
 ## Privacy
 
 - Alfred stores your Telegram ID, first name, language, area, plans and bookings, and nothing else. Voice
-  notes, photos, clips to dub and call transcripts are processed in memory and never saved by Alfred.
+  notes, photos, videos and call transcripts are processed in memory and never saved by Alfred. A video's
+  frames are taken by ffmpeg from an in-memory file (memfd), so a reel never touches the server's disk.
 - Sarvam never receives your Telegram ID or username. The restaurant hears only your first name, the party
   size, the date and the time.
 - **What Sarvam keeps:** model API inputs follow the workspace retention setting (set it to 0 days, step 3);

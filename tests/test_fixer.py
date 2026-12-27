@@ -357,7 +357,7 @@ async def test_blocked_user_morning_plan_turns_off(monkeypatch):
 async def test_photo_retry_is_not_counted(monkeypatch):
     seen = []
 
-    async def start(user, file_id, file_unique_id, event_id, count=True):
+    async def start(user, file_id, file_unique_id, event, count=True, caption=""):
         seen.append(count)
 
     monkeypatch.setattr(photos, "start", start)

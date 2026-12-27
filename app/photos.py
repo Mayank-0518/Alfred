@@ -114,7 +114,9 @@ async def _say(user: User, key: str, buttons: telegram.Buttons | None = None, **
     return await telegram.send_message(user.tg_chat_id, text, buttons)
 
 
-async def start(user: User, file_id: str, file_unique_id: str, event_id: int, count: bool = True) -> None:
+async def start(
+    user: User, file_id: str, file_unique_id: str, event: Event, count: bool = True, caption: str = ""
+) -> None:
     """Download the photo, start a Document AI extract job and queue a `doc_job` poll.
     count=False on a retry of the same event: the photo was already counted and "Reading…" already sent."""
     if count:
@@ -125,6 +127,10 @@ async def start(user: User, file_id: str, file_unique_id: str, event_id: int, co
             return
         await _say(user, "photo.reading")
     image = await telegram.download_file(file_id)
+    from app import food  # noqa: PLC0415 - food imports photos
+
+    if await food.on_photo(user, image, caption, event):
+        return
     async with _sarvam_errors():
         job = await client().doc_ai.extract(
             file=[("photo.jpg", image, "image/jpeg")],
@@ -136,7 +142,7 @@ async def start(user: User, file_id: str, file_unique_id: str, event_id: int, co
             **({"language": "en-IN"} if user.lang == "en-IN" else {}),
             # Per event, not per file: the same photo sent again must start a new job (the old job's poll
             # event already exists), while a retry of this event gets the same job back.
-            idempotency_key=f"tg-{file_unique_id}-{event_id}",
+            idempotency_key=f"tg-{file_unique_id}-{event.id}",
         )
     del image
     async with db.session() as s, s.begin():

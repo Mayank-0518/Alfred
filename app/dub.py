@@ -35,7 +35,9 @@ def target_for(lang: str) -> str | None:
     return code if code in TARGETS else None
 
 
-async def start(user: User, media: dict, is_video: bool, event: Event, count: bool = True) -> None:
+async def start(
+    user: User, media: dict, is_video: bool, event: Event, count: bool = True, clip: bytes | None = None
+) -> None:
     """Check the clip, create the dubbing job, upload it, start it, and queue a `dub_job` poll."""
     target = target_for(user.lang)
     if target is None:
@@ -52,7 +54,8 @@ async def start(user: User, media: dict, is_video: bool, event: Event, count: bo
             await _say(user, "limit.dubs")
             return
         await _say(user, "dub.working")
-    clip = await telegram.download_file(media["file_id"])
+    if clip is None:
+        clip = await telegram.download_file(media["file_id"])
     try:
         async with _sarvam_errors():
             job = await sarvam.client().dubbing.create(

@@ -6,7 +6,7 @@ import pytest
 from sarvamai.errors import PaymentRequiredError
 from sqlalchemy import select
 
-from app import db, i18n, photos, telegram
+from app import db, food, i18n, photos, telegram
 from app.db import Event, PlanItem
 from app.errors import PermanentError
 from app.ist import IST, now_utc
@@ -36,6 +36,14 @@ class FakeChat:
     async def completions_v2(self, **kw):
         self.kwargs = kw
         return NS(choices=[NS(message=NS(content=self.content))])
+
+
+@pytest.fixture(autouse=True)
+def not_food(monkeypatch):
+    async def no(*a):
+        return False
+
+    monkeypatch.setattr(food, "on_photo", no)
 
 
 @pytest.fixture
@@ -78,7 +86,7 @@ async def test_start_submits_and_queues_poll(monkeypatch, sent):
     user = await make_user()
     fake = FakeDocAi([])
     use(monkeypatch, fake)
-    await photos.start(user, "F", "U1", 1)
+    await photos.start(user, "F", "U1", NS(id=1))
     assert sent[0][0] == "photo.reading"
     assert fake.extract_kwargs["idempotency_key"] == "tg-U1-1"
     assert fake.extract_kwargs["mode"] == "basic"
@@ -90,8 +98,8 @@ async def test_start_limit(monkeypatch, sent):
     user = await make_user()
     monkeypatch.setattr(photos.get_settings(), "limit_photos", 1)
     use(monkeypatch, FakeDocAi([]))
-    await photos.start(user, "F", "U1", 1)
-    await photos.start(user, "F", "U2", 2)
+    await photos.start(user, "F", "U1", NS(id=1))
+    await photos.start(user, "F", "U2", NS(id=2))
     assert sent[-1][0] == "limit.photos"
     assert len(await doc_events()) == 1
 
@@ -100,9 +108,9 @@ async def test_start_retry_does_not_count_or_say_reading_again(monkeypatch, sent
     user = await make_user()
     monkeypatch.setattr(photos.get_settings(), "limit_photos", 1)
     use(monkeypatch, FakeDocAi([]))
-    await photos.start(user, "F", "U1", 1)
+    await photos.start(user, "F", "U1", NS(id=1))
     sent.clear()
-    await photos.start(user, "F", "U1", 1, count=False)  # a retry of the same event
+    await photos.start(user, "F", "U1", NS(id=1), count=False)  # a retry of the same event
     assert sent == []  # no second "Reading…", and not refused by the limit of 1
 
 
@@ -115,7 +123,7 @@ async def test_start_402_pauses(monkeypatch, sent):
 
     use(monkeypatch, Broke([]))
     with pytest.raises(PermanentError) as e:
-        await photos.start(user, "F", "U1", 1)
+        await photos.start(user, "F", "U1", NS(id=1))
     assert e.value.user_message == "service.paused"
 
 
