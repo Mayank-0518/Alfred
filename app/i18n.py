@@ -134,6 +134,8 @@ TEMPLATES: dict[str, str] = {
     "dub.unsupported": "I can't dub into your language yet. I can dub into English, Hindi, Bengali, "
                        "Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Assamese.",
     "dub.failed": "Sorry, I couldn't dub this clip.",
+    "link.unreadable": "I couldn't see food or a place in that link. Send a screenshot of the reel, or save "
+                       "the video and send it here.",
     "error.generic": "Sorry, something went wrong. Please try again in a minute.",
     "service.paused": "The service is paused right now. Please try again later.",
     "forget.confirm": "Delete all your plans, bookings and history?",

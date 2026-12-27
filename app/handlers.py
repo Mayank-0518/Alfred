@@ -117,6 +117,9 @@ async def on_text(
     if count and _first_attempt(event) and await over_limit(user, "message", 1, settings.limit_messages):
         await say(user, "limit.messages")
         return
+    if link := food.find_link(text):
+        await food.on_link(user, link, event)
+        return
     if len(text.split()) >= 3:
         await update_language(user, text)
     if sent_at is not None and await bookings.try_typed_approval(user, text, sent_before=sent_at):

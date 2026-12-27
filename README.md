@@ -48,6 +48,7 @@ You never need exact commands for planning: just talk to it.
 | "Does Apollo Clinic have a slot today?" | Offers to **phone and ask**; nothing is booked |
 | A photo of a wedding card, ticket or appointment slip | Reads the date, time and place, and offers to add it to your plan |
 | A food reel or a photo of a dish | **Names the dish**, describes it, and finds the nearest places that serve it (then you can book as usual) |
+| An Instagram reel or YouTube Shorts **link** | Reads the public preview (caption and cover image, never the video), finds the dish and the place the post names (for example "📍@serious.slice"), and searches for it |
 | Any other video, or an audio clip, up to 60 s (a friend's message in Bengali) | **Dubs it into your language** in the speaker's own cloned voice and sends it back. Add the caption "dub" to dub a food video instead |
 
 Alfred understands mixed languages ("Hinglish") and replies in the language and script you use: write
