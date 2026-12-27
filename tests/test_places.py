@@ -192,3 +192,26 @@ def test_opening_hours_split_off_247_wrap_and_unknown():
     assert places.is_open_at(hours("10:00-20:00"), at_ist(2026, 12, 30, 11)) is True
     assert places.is_open_at(hours("Mo-Fr 10:00-18:00; PH off"), at_ist(2026, 12, 30, 11)) is None
     assert places.is_open_at(Place(place_id="x", name="x", hours=None), at_ist(2026, 12, 30, 3)) is None
+
+
+@pytest.mark.parametrize(
+    "request_text, expected",
+    [
+        ("electronics shop: iphone 16", '"shop"~"^(electronics|mobile_phone|computer|appliance)$"'),
+        ("cinema: avatar tonight", '"amenity"~"^(cinema|theatre)$"'),
+        ("shop: umbrella", '["name"]["shop"];'),  # an unknown non-food kind: any shop
+        ("meal: rooftop chinese", 'amenity"~"^(restaurant|fast_food|food_court)$"'),
+    ],
+)
+async def test_category_from_the_request(osm_api, monkeypatch, request_text, expected):
+    seen, _ = osm_api
+    await places.find(request_text.partition(": ")[2], "Indiranagar", request_text=request_text)
+    assert expected in parse_qs(seen[1].content.decode())["data"][0]
+
+
+@pytest.mark.parametrize("text, expect", [
+    ("meal: andhra hotel biryani", "restaurant"),  # a South Indian "hotel" is a restaurant
+    ("stay: lodge near majestic", "tourism"),
+])
+def test_hotel_means_food_lodge_means_stay(text, expect):
+    assert expect in "".join(places._filters(places._words(text)))

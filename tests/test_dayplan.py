@@ -204,3 +204,19 @@ def test_voice_text_is_cut_at_a_line():
     text = "\n".join(["x" * 99] * 40)
     cut = plan._fit(text)
     assert len(cut) <= plan.VOICE_MAX_CHARS and cut.endswith("x")
+
+
+async def test_day_plan_shows_the_reference_and_generic_line(fakes):
+    user = await make_user()
+    await _place()
+    booking = await _booking(user)
+    async with db.session() as s, s.begin():
+        await s.execute(update(Booking).values(reference="A47", service="a haircut"))
+        booking = await s.get(Booking, booking.id)
+    await plan.add_booked_item(booking, dtime(17, 30))
+    await plan.send_day_plan(user, DAY, mark_sent=False)
+    assert fakes[0] == (
+        "text",
+        "plan.header|date=2027-01-10\n\n17:30  Haircut at Toit"
+        "\n    plan.booked_line_any| · booking.reference|ref=A47",
+    )

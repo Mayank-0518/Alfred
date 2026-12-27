@@ -47,10 +47,18 @@ def _booked_clause():
     return select(Booking.id).where(Booking.id == PlanItem.booking_id, Booking.state == "confirmed").exists()
 
 
-async def _load(s, user: User, from_date: date, to_date: date) -> list[tuple[PlanItem, bool]]:
+def _confirmed_ref():
+    return (
+        select(Booking.reference)
+        .where(Booking.id == PlanItem.booking_id, Booking.state == "confirmed")
+        .scalar_subquery()
+    )
+
+
+async def _load(s, user: User, from_date: date, to_date: date) -> list[tuple[PlanItem, bool, str | None]]:
     lo, hi = _day_bounds(from_date, to_date)
     rows = await s.execute(
-        select(PlanItem, _booked_clause())
+        select(PlanItem, _booked_clause(), _confirmed_ref())
         .where(
             PlanItem.user_id == user.id,
             PlanItem.status.in_(VISIBLE),
@@ -59,10 +67,10 @@ async def _load(s, user: User, from_date: date, to_date: date) -> list[tuple[Pla
         )
         .order_by(PlanItem.starts_at, PlanItem.id)
     )
-    return [(item, bool(booked)) for item, booked in rows.all()]
+    return [(item, bool(booked), ref) for item, booked, ref in rows.all()]
 
 
-def _as_dict(item: PlanItem, booked: bool) -> dict[str, Any]:
+def _as_dict(item: PlanItem, booked: bool, ref: str | None = None) -> dict[str, Any]:
     return {
         "item_id": item.id,
         "title": item.title,
@@ -73,15 +81,16 @@ def _as_dict(item: PlanItem, booked: bool) -> dict[str, Any]:
         "place_name": item.place_name,
         "status": item.status,
         "booked": booked,
+        "reference": ref,
     }
 
 
 async def get_items(user: User, from_date: date, to_date: date) -> list[dict[str, Any]]:
     """Items in [from_date, to_date] (IST days), planned or booked (not cancelled, not photo drafts), ordered
     by start. Each dict has item_id, title, kind, date, start, end (HH:MM local), place_name, status,
-    booked (bool: confirmed booking attached)."""
+    booked (bool: confirmed booking attached), reference (the place's booking code or None)."""
     async with db.session() as s, s.begin():
-        return [_as_dict(item, booked) for item, booked in await _load(s, user, from_date, to_date)]
+        return [_as_dict(*row) for row in await _load(s, user, from_date, to_date)]
 
 
 def _same_place(a: PlanItem, b: PlanItem) -> bool:
@@ -168,7 +177,7 @@ async def save_item(
         await s.flush()
 
         day_items = await _load(s, user, day - timedelta(days=1), day + timedelta(days=1))
-        others = [o for o, _ in day_items if o.id != item.id]
+        others = [o for o, *_ in day_items if o.id != item.id]
         return {"item_id": item.id, "clashes": _clashes(item, others)}
 
 
@@ -192,10 +201,27 @@ async def remove_item(user: User, item_id: int) -> dict[str, Any]:
         return {"removed": True}
 
 
+def _service_kind(service: str | None) -> str:
+    """The plan item kind of a booking: a table is a meal (service None)."""
+    if service is None:
+        return "meal"
+    words = service.lower()
+    return "haircut" if any(w in words for w in ("hair", "barber", "shave", "beard")) else "appointment"
+
+
+def _service_title(service: str, place_name: str | None) -> str:
+    """ "a haircut" at "Cloud 9" -> "Haircut at Cloud 9"."""
+    what = service.removeprefix("a ").removeprefix("an ").removeprefix("the ").strip()
+    what = what[:1].upper() + what[1:]
+    return f"{what} at {place_name}" if place_name else what
+
+
 async def add_booked_item(booking: Booking, agreed: dtime) -> int:
-    """For a confirmed booking: create a `booked` meal item at the agreed time (replacing a `planned` item the
-    planner saved for the same slot and place) and return its ID."""
+    """For a confirmed booking: create a `booked` item at the agreed time (a meal for a table, else titled
+    from the service), replacing a `planned` item the planner saved for the same slot and place, and return
+    its ID."""
     starts_at = _utc(booking.local_date, agreed)
+    kind = _service_kind(booking.service)
     async with db.session() as s, s.begin():
         existing = await s.scalar(
             select(PlanItem.id).where(PlanItem.booking_id == booking.id, PlanItem.status == "booked")
@@ -203,15 +229,15 @@ async def add_booked_item(booking: Booking, agreed: dtime) -> int:
         if existing is not None:  # a retried call_result event
             return existing
 
-        # "Same slot": the planner's planned meal at this place, starting within 90 minutes of the agreed time
-        # (it was saved for the requested time, the table may be at the fallback time).
+        # "Same slot": the planner's planned item of this kind at this place, starting within 90 minutes of
+        # the agreed time (it was saved for the requested time, the table may be at the fallback time).
         planned = (
             await s.scalars(
                 select(PlanItem)
                 .where(
                     PlanItem.user_id == booking.user_id,
                     PlanItem.status == "planned",
-                    PlanItem.kind == "meal",
+                    PlanItem.kind == kind,
                     PlanItem.place_id == booking.place_id,
                     PlanItem.starts_at.between(
                         starts_at - timedelta(minutes=90), starts_at + timedelta(minutes=90)
@@ -224,13 +250,18 @@ async def add_booked_item(booking: Booking, agreed: dtime) -> int:
         for p in planned:
             p.status = "cancelled"
         # Keep the planner's (user-language) title when there was one; else the place name.
-        title = planned[0].title if planned else (place_name or "")
+        if planned:
+            title = planned[0].title
+        elif booking.service:
+            title = _service_title(booking.service, place_name)
+        else:
+            title = place_name or ""
         item = PlanItem(
             user_id=booking.user_id,
             title=title,
-            kind="meal",
+            kind=kind,
             starts_at=starts_at,
-            ends_at=starts_at + timedelta(minutes=DEFAULT_MINUTES["meal"]),
+            ends_at=starts_at + timedelta(minutes=DEFAULT_MINUTES.get(kind, OTHER_MINUTES)),
             place_id=booking.place_id,
             place_name=place_name or (planned[0].place_name if planned else None),
             status="booked",
@@ -256,11 +287,15 @@ async def send_day_plan(user: User, day: date, mark_sent: bool) -> None:
         text = await i18n.t("plan.empty", user.lang, user.script, date=date_text)
         spoken = text
     else:
-        booked_line = await i18n.t("plan.booked_line", user.lang, user.script)
         lines = []
         for it in items:
             lines.append(_line(it))
             if it["booked"]:
+                key = "plan.booked_line" if it["kind"] == "meal" else "plan.booked_line_any"
+                booked_line = await i18n.t(key, user.lang, user.script)
+                if it["reference"]:
+                    ref = await i18n.t("booking.reference", user.lang, user.script, ref=it["reference"])
+                    booked_line += f" · {ref}"
                 lines.append(f"    {booked_line}")
         header = await i18n.t("plan.header", user.lang, user.script, date=date_text)
         text = "\n".join([header, "", *lines])

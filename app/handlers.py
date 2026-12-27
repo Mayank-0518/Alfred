@@ -286,6 +286,8 @@ async def on_callback(user: User, cq: dict, event: Event) -> None:
     try:
         if kind == "bk" and len(parts) == 2:
             await bookings.on_booking_tap(user, int(parts[0]), parts[1] == "y", chat_id, message_id)
+        elif kind == "of" and len(parts) == 2:
+            await bookings.on_offer_tap(user, int(parts[0]), parts[1] == "y", chat_id, message_id)
         elif kind == "cq" and len(parts) == 3:
             await agent.answer_choice(user, int(parts[0]), int(parts[1]), int(parts[2]), event.id)
         elif kind == "ph" and len(parts) == 2:

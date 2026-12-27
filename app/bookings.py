@@ -43,13 +43,15 @@ E164 = re.compile(r"^\+[1-9]\d{7,14}$")
 INDIA = "+91"  # we only ever ring Indian numbers (cost, and the connection is an Indian one)
 
 _HELLO = "Hello, I'm an AI assistant calling on behalf of a customer, {customer_first_name}. "
-GREETINGS = {  # by call_purpose; fixed text so the AI disclosure always comes first
-    "book": _HELLO + "I'd like to book a table for {party_size} people for {booking_date} at {booking_time}. "
-    "Is that possible?",
-    "cancel": _HELLO + "I'd like to cancel a table booking for {party_size} people on {booking_date} at "
-    "{booking_time}. Could you help with that?",
-    "reschedule": _HELLO + "I'd like to move a table booking for {party_size} people from {original_date} at "
-    "{original_time} to {booking_date} at {booking_time}. Is that possible?",
+GREETINGS = {  # by call_purpose (and "callback"); fixed text so the AI disclosure always comes first
+    "book": _HELLO + "I'd like to book {service} for {booking_date} at {booking_time}. Is that possible?",
+    "callback": "Hello, I'm an AI assistant calling back on behalf of {customer_first_name} about {service}. "
+    "You'd offered {booking_time} on {booking_date}, and the customer would like that. Could you book it?",
+    "cancel": _HELLO + "I'd like to cancel a booking for {service} on {booking_date} at {booking_time}. "
+    "Could you help with that?",
+    "reschedule": _HELLO + "I'd like to move a booking for {service} from {original_date} at {original_time} "
+    "to {booking_date} at {booking_time}. Is that possible?",
+    "inquire": _HELLO + "I have a quick question: {question}",
 }
 
 # English reasons for the planner after a failed booking (alt: button); not shown to the user directly.
@@ -71,6 +73,16 @@ def _client() -> httpx.AsyncClient:
 
 async def _t(user: User, key: str, **values: object) -> str:
     return await i18n.t(key, user.lang, user.script, **values)
+
+
+def _service(b: Booking) -> str:
+    """What the call is about, as the phone agent says it; a booking without a service is a table."""
+    return b.service or ("" if b.kind == "inquire" else f"a table for {b.party_size} people")
+
+
+def _k(b: Booking, key: str) -> str:
+    """The generic wording of a template for a booking that isn't a table (the table text stays as it was)."""
+    return f"{key}_any" if b.service and f"{key}_any" in i18n.TEMPLATES else key
 
 
 def _alt_button(text: str, booking_id: int) -> telegram.Buttons:
@@ -138,22 +150,31 @@ def _agreed_slot(b: Booking) -> tuple[date, dtime]:
     return b.local_date, _parse_time(b.agent_time) or b.time
 
 
-async def _original_slot(b: Booking) -> tuple[date, dtime] | None:
-    """The booked slot a change request is about; None for a plain booking."""
+async def _original(b: Booking) -> Booking | None:
+    """The confirmed booking a change request is about; None for a plain booking."""
     if b.original_booking_id is None:
         return None
     async with db.session() as s:
-        o = await s.get(Booking, b.original_booking_id)
+        return await s.get(Booking, b.original_booking_id)
+
+
+async def _original_slot(b: Booking) -> tuple[date, dtime] | None:
+    o = await _original(b)
     return _agreed_slot(o) if o else None
 
 
 async def _card_text(user: User, b: Booking, place_name: str) -> str:
+    if b.kind == "inquire":
+        question = (b.question or "").rstrip("?")
+        return await _t(user, "approval.inquire_ask", place=place_name, question=question)
     old = await _original_slot(b) if b.kind == "reschedule" else None
+    key = {"book": "approval.ask", "cancel": "approval.cancel_ask", "reschedule": "approval.move_ask"}[b.kind]
     text = await _t(
         user,
-        {"book": "approval.ask", "cancel": "approval.cancel_ask", "reschedule": "approval.move_ask"}[b.kind],
+        _k(b, key),
         place=place_name,
         n=b.party_size,
+        service=_service(b),
         date=i18n.fmt_date(b.local_date, user.lang),
         time=i18n.fmt_time(b.time, user.lang),
         **({"old_date": i18n.fmt_date(old[0], user.lang), "old_time": i18n.fmt_time(old[1], user.lang)}
@@ -204,13 +225,19 @@ async def propose(
     place_id: str,
     day: date,
     at: dtime,
-    party_size: int,
+    party_size: int | None = None,
     fallback: dtime | None = None,
     note: str | None = None,
+    service: str | None = None,
 ) -> dict[str, Any]:
     """The propose_booking tool (design §6.4): check, supersede older proposals, insert, send the card.
     Returns {"booking_id", "status": "waiting_for_user_approval"} or {"error": "..."}."""
-    if not 1 <= party_size <= 20:
+    service = " ".join((service or "").split())[:80] or None
+    if service and re.search(r"\btables?\b", service, re.I):
+        service = None  # a table keeps the table wording (and needs the party size)
+    if service is None and party_size is None:
+        return {"error": "party_size is needed to book a table"}
+    if party_size is not None and not 1 <= party_size <= 20:
         return {"error": "party_size must be 1 to 20"}
     async with db.session() as s:
         place = await s.get(Place, place_id)
@@ -221,12 +248,8 @@ async def propose(
         return {"error": "the time must be at least 30 minutes from now"}
     if places.is_open_at(place, when) is False:
         return {"error": "the place is closed at that time"}
-    # Outside prod every call rings CALL_TEST_NUMBER, so a place without a listed phone can still be tested.
-    if get_settings().is_prod:
-        if not place.phone_e164:
-            return {"error": "the place has no phone number, so it can't be booked by phone"}
-        if not place.phone_e164.startswith(INDIA):
-            return {"error": "only places with an Indian phone number can be booked by phone"}
+    if err := _phone_error(place):
+        return {"error": err}
     if fallback is not None:
         gap = abs(datetime.combine(day, fallback, IST) - when)
         if fallback == at or gap > MAX_FALLBACK_GAP:
@@ -237,12 +260,51 @@ async def propose(
         Booking(
             user_id=user.id,
             place_id=place_id,
+            service=service,
             party_size=party_size,
             local_date=day,
             time=at,
             fallback_time=fallback,
             customer_name=_first_name(user.first_name),
             note=(note or "")[:100] or None,
+        ),
+    )
+
+
+def _phone_error(place: Place) -> str | None:
+    # Outside prod every call rings CALL_TEST_NUMBER, so a place without a listed phone can still be tested.
+    if get_settings().is_prod:
+        if not place.phone_e164:
+            return "the place has no phone number, so it can't be called"
+        if not place.phone_e164.startswith(INDIA):
+            return "only places with an Indian phone number can be called"
+    return None
+
+
+async def propose_inquiry(user: User, *, place_id: str, question: str) -> dict[str, Any]:
+    """The ask_place tool: a call that only asks a question (kind inquire), approved and dialled like a
+    booking. Same result as propose."""
+    question = " ".join((question or "").split())[:300]
+    if len(question) < 3:
+        return {"error": "the question is empty"}
+    async with db.session() as s:
+        place = await s.get(Place, place_id)
+    if place is None:
+        return {"error": "place not found; search again"}
+    if err := _phone_error(place):
+        return {"error": err}
+    now = now_ist()  # an inquiry has no slot; date and time record when it was asked
+    return await _insert_and_ask(
+        user,
+        place,
+        Booking(
+            user_id=user.id,
+            kind="inquire",
+            place_id=place_id,
+            question=question,
+            local_date=now.date(),
+            time=now.time().replace(second=0, microsecond=0),
+            customer_name=_first_name(user.first_name),
         ),
     )
 
@@ -303,6 +365,7 @@ async def propose_change(
             kind="cancel" if action == "cancel" else "reschedule",
             original_booking_id=orig.id,
             place_id=orig.place_id,
+            service=orig.service,
             party_size=orig.party_size,
             local_date=day,
             time=at,
@@ -410,17 +473,20 @@ async def try_typed_approval(user: User, text: str, sent_before: datetime | None
             "time": b.time.strftime("%H:%M"),
             "fallback_time": b.fallback_time.strftime("%H:%M") if b.fallback_time else None,
             "party_size": b.party_size,
+            "service": _service(b),
+            "question": b.question,
             "note_for_restaurant": b.note,
             "action": {
-                "book": "phone the restaurant and book a table",
-                "cancel": "phone the restaurant and cancel this booked table",
-                "reschedule": "phone the restaurant and move the booked table to this date and time",
+                "book": "phone the place and book this",
+                "cancel": "phone the place and cancel this booking",
+                "reschedule": "phone the place and move the booking to this date and time",
+                "inquire": "phone the place and ask this question",
             }[b.kind],
         },
         "bot_asked": await _card_text(user, b, place.name),
         "user_reply": text,
     }
-    verb = {"book": "book", "cancel": "cancel", "reschedule": "move"}[b.kind]
+    verb = {"book": "book", "cancel": "cancel", "reschedule": "move", "inquire": "ask"}[b.kind]
     questions = {
         "approve": {
             "type": "noul",
@@ -471,9 +537,9 @@ async def _explain_no_row(user: User, booking_id: int, chat_id: int, message_id:
     if b is None or b.user_id != user.id:
         log.warning("booking tap on a booking that isn't this user's id=%s", booking_id)
         return
-    if b.state == "expired" or (b.state == "proposed" and b.expires_at <= now_utc()):
+    if b.state == "expired" or (b.state in ("proposed", "alternative") and b.expires_at <= now_utc()):
         key = "approval.expired"
-    elif b.state == "cancelled":
+    elif b.state == "cancelled" and b.state_reason != "called_back":
         key = "approval.replaced" if b.state_reason == "superseded" else "approval.cancelled"
     else:
         return  # already approved or past it: the card already shows that
@@ -558,8 +624,9 @@ async def _refusal(user: User, b: Booking, place: Place) -> tuple[str | None, Pl
     in_hours = places.is_open_at(place, now) is not False and CALL_HOURS[0] <= now.time() <= CALL_HOURS[1]
     if settings.is_prod and not in_hours:
         return "closed_now", place
-    # A cancellation is still worth a call right up to the booked time.
-    if _booking_dt(b) < now_utc() + (timedelta(0) if b.kind == "cancel" else MIN_LEAD):
+    # A cancellation is still worth a call right up to the booked time; an inquiry has no booked time.
+    lead = timedelta(0) if b.kind == "cancel" else MIN_LEAD
+    if b.kind != "inquire" and _booking_dt(b) < now_utc() + lead:
         return "too_late", place
     return None, place
 
@@ -569,26 +636,35 @@ def _spoken_date(d: date) -> str:
 
 
 def _outbound_body(
-    b: Booking, place: Place, number: str, token: str, original: tuple[date, dtime] | None = None
+    b: Booking, place: Place, number: str, token: str, original: Booking | None = None
 ) -> dict[str, Any]:
     s = get_settings()
+    old = _agreed_slot(original) if original else None
+    inquire = b.kind == "inquire"
+    # Every variable the agent defines is always sent, as a string ("" when it doesn't apply).
     variables = {
+        "call_purpose": b.kind,
         "place_name": place.name,
-        "party_size": str(b.party_size),
-        "booking_date": _spoken_date(b.local_date),
-        "booking_time": _spoken(b.time),
+        "service": _service(b),
+        "party_size": str(b.party_size or ""),
+        "booking_date": "" if inquire else _spoken_date(b.local_date),
+        "booking_date_iso": (today_ist() if inquire else b.local_date).isoformat(),
+        "booking_time": "" if inquire else _spoken(b.time),
         "fallback_time": _spoken(b.fallback_time) if b.fallback_time else "",
         "customer_first_name": b.customer_name,
         "note": b.note or "",
+        "original_date": _spoken_date(old[0]) if old else "",
+        "original_time": _spoken(old[1]) if old else "",
+        "original_reference": (original.reference or "") if original else "",
+        "question": b.question or "",
+        "callback_context": "",
     }
-    # A plain booking sends exactly the variables the committed agent version knows (unknown keys may be
-    # rejected); the agent's defaults for these are book / empty.
-    if b.kind != "book":
-        variables |= {
-            "call_purpose": b.kind,
-            "original_date": _spoken_date(original[0]) if original else "",
-            "original_time": _spoken(original[1]) if original else "",
-        }
+    greeting = GREETINGS["callback" if b.callback_of_id else b.kind]
+    if b.callback_of_id:
+        variables["callback_context"] = (
+            f"Earlier you offered {variables['booking_time']} on {variables['booking_date']}, "
+            "and the customer would like that slot."
+        )
     return {
         "app_config": {
             "app_id": s.sarvam_call_app_id,
@@ -599,7 +675,7 @@ def _outbound_body(
             },
             "agent_variables": variables,
             "app_overrides": {
-                "initial_bot_message": GREETINGS[b.kind].format(**variables),
+                "initial_bot_message": greeting.format(**variables),
                 "initial_language_name": "English",
             },
         },
@@ -610,8 +686,12 @@ def _outbound_body(
 
 async def _bad_text(user: User, b: Booking, place: Place, key: str, **values: object) -> str:
     """A failure message; for a change request it says the original booking still stands."""
-    if b.kind != "book":
+    if b.kind in ("cancel", "reschedule"):
         key = key.replace("booking.", "change.", 1)
+    elif b.kind == "inquire" and key in ("booking.declined", "booking.unclear"):
+        key = "inquiry.unclear"
+    else:
+        key = _k(b, key)
     return await _t(user, key, place=place.name, phone=place.phone_e164 or "-", **values)
 
 
@@ -678,7 +758,7 @@ async def place_call(user: User, booking: Booking) -> None:
                 f"{VOICE_BASE}/outbounds/v1/orgs/{settings.sarvam_org_id}/workspaces/"
                 f"{settings.sarvam_workspace_id}/outbounds",
                 headers={"X-API-Key": settings.sarvam_voice_api_key},
-                json=_outbound_body(b, place, number, token, await _original_slot(b)),
+                json=_outbound_body(b, place, number, token, await _original(b)),
             )
         status = r.status_code
         if status == 200:
@@ -730,16 +810,16 @@ async def place_call(user: User, booking: Booking) -> None:
 
 _OUTCOME = {  # Prism's outcome question per call_purpose: (instructions, what "confirmed" means)
     "book": (
-        "What did the restaurant decide about this table booking by the end of the call?",
-        "The restaurant clearly agreed to hold a table for this party on this date",
+        "What did the place decide about this booking (see service) by the end of the call?",
+        "The place clearly agreed to book this service for this customer on this date",
     ),
     "cancel": (
-        "Did the restaurant clearly confirm the booking is cancelled?",
-        "The restaurant clearly confirmed this party's booking on this date is cancelled",
+        "Did the place clearly confirm the booking is cancelled?",
+        "The place clearly confirmed this customer's booking on this date is cancelled",
     ),
     "reschedule": (
-        "What did the restaurant decide about moving this table booking by the end of the call?",
-        "The restaurant clearly agreed to move this party's table to this new date",
+        "What did the place decide about moving this booking (see service) by the end of the call?",
+        "The place clearly agreed to move this customer's booking to this new date",
     ),
 }
 
@@ -755,12 +835,13 @@ async def _prism_confirms(
     state = {
         "booking": {
             "place": place.name,
+            "service": _service(b),
             "date": b.local_date.isoformat(),
             "party_size": b.party_size,
             "approved_times": [f"{t:%H:%M}" for t in times],
         },
         "transcript": [
-            {"role": "agent" if m.get("role") == "agent" else "restaurant", "text": m.get("en_text", "")}
+            {"role": "agent" if m.get("role") == "agent" else "place", "text": m.get("en_text", "")}
             for m in transcript
         ],
     }
@@ -774,9 +855,9 @@ async def _prism_confirms(
             "criteria": {
                 "confirmed": confirmed,
                 "declined": (
-                    "The restaurant clearly said no table is available or refused the booking"
+                    "The place clearly said no slot is available or refused the booking"
                     if b.kind == "book"
-                    else "The restaurant clearly refused the change"
+                    else "The place clearly refused the change"
                 ),
                 "unclear": (
                     "Anything else: no answer, call back later, voicemail, cut off, or no clear yes or no"
@@ -785,7 +866,7 @@ async def _prism_confirms(
         },
         "agreed_time": {
             "type": "choice",
-            "instructions": "At what time did the restaurant agree to hold the table?",
+            "instructions": "At what time did the place agree to the booking?",
             "criteria": criteria,
         },
     }
@@ -803,20 +884,48 @@ async def _prism_confirms(
         return 0.0, 0.0
 
 
+def _offer(b: Booking, variables: dict[str, Any]) -> tuple[date, dtime] | None:
+    """The other slot the place offered on a booking call, or None. Only a plain booking gets a call back:
+    a change that can't be made leaves the confirmed booking as it is."""
+    at = _parse_time(variables.get("offered_time"))
+    if b.kind != "book" or at is None:
+        return None
+    raw = (variables.get("offered_date") or "").strip()
+    try:
+        day = date.fromisoformat(raw) if raw else b.local_date
+    except ValueError:
+        return None
+    return None if (day, at) == (b.local_date, b.time) else (day, at)
+
+
+async def _extras(user: User, variables: dict[str, Any], ref: str | None) -> str:
+    """The place's notes and reference code, as lines to append to a result message."""
+    text = ""
+    if note := (variables.get("notes") or "").strip():
+        text += "\n" + await _t(user, "booking.confirmed_note", note=note)
+    if ref:
+        text += "\n" + await _t(user, "booking.reference", ref=ref)
+    return text
+
+
 async def _finish(b: Booking, place: Place, body: dict[str, Any]) -> None:
     """Decide and save the call's result once, then tell the user."""
     status = body.get("status")
     variables = body.get("final_agent_variables") or {}
     outcome, agreed_text = variables.get("booking_outcome"), variables.get("agreed_time")
+    ref = (variables.get("reference_code") or "").strip()[:40] or None
     values: dict[str, Any] = {
         "call_status": status,
         "call_duration_s": body.get("duration"),
         "interaction_id": body.get("interaction_id"),
         "agent_outcome": outcome,
         "agent_time": agreed_text,
+        "reference": ref,
         "result_at": func.now(),
     }
     agreed = _parse_time(agreed_text)
+    offered = _offer(b, variables)
+    answer = (variables.get("answer") or "").strip()[:500]
     if status != "connected":
         state = "not_reached"
         log.info(
@@ -825,7 +934,16 @@ async def _finish(b: Booking, place: Place, body: dict[str, Any]) -> None:
             status,
             _mask(body.get("failure_reason")),
         )
-    elif outcome == "declined":
+    elif b.kind == "inquire":
+        # Nothing is booked, so no Prism check: the answer is shown as the place's words.
+        state = "answered" if outcome == "answered" and answer else "unclear"
+        values["answer"] = answer or None
+    elif offered and outcome in ("alternative_offered", "declined"):
+        # Never accepted on the phone: the user decides, and a "yes" is a new approved call back.
+        state = "alternative"
+        values |= {"offered_date": offered[0], "offered_time": offered[1]}
+        values["expires_at"] = now_utc() + PROPOSAL_TTL
+    elif outcome in ("declined", "alternative_offered"):
         state = "declined"
     elif (
         outcome == "confirmed"
@@ -849,6 +967,23 @@ async def _finish(b: Booking, place: Place, body: dict[str, Any]) -> None:
         return
     # shortcut: if Telegram fails below, the retried event finds the booking final and stays silent;
     # add a notified_at column if lost result messages ever show up.
+    if state == "answered":
+        text = await _t(user, "inquiry.answered", place=place.name, answer=answer)
+        await telegram.send_message(user.tg_chat_id, text + await _extras(user, variables, ref))
+        return
+    if state == "alternative":
+        text = await _t(
+            user,
+            "booking.alternative",
+            place=place.name,
+            time=i18n.fmt_time(b.time, user.lang),
+            offered_date=i18n.fmt_date(offered[0], user.lang),
+            offered_time=i18n.fmt_time(offered[1], user.lang),
+        )
+        yes, no = await _t(user, "booking.call_back"), await _t(user, "booking.no")
+        buttons = [[(yes, f"of:{b.id}:y"), (no, f"of:{b.id}:n")]]
+        await telegram.send_message(user.tg_chat_id, text + await _extras(user, variables, None), buttons)
+        return
     if state == "confirmed":
         item_id = None
         if b.kind != "cancel":
@@ -863,15 +998,14 @@ async def _finish(b: Booking, place: Place, body: dict[str, Any]) -> None:
         }[b.kind]
         text = await _t(
             user,
-            key,
+            _k(b, key),
             place=place.name,
             n=b.party_size,
+            service=_service(b),
             date=i18n.fmt_date(b.local_date, user.lang),
             time=i18n.fmt_time(b.time if b.kind == "cancel" else agreed, user.lang),
         )
-        if note := (variables.get("notes") or "").strip():
-            text += "\n" + await _t(user, "booking.confirmed_note", note=note)
-        await telegram.send_message(user.tg_chat_id, text)
+        await telegram.send_message(user.tg_chat_id, text + await _extras(user, variables, ref))
         return
     key = {"declined": "booking.declined", "not_reached": "booking.not_reached"}.get(state, "booking.unclear")
     await _tell_bad(user, b, place, await _bad_text(user, b, place, key))
@@ -1055,6 +1189,73 @@ async def sweep_stuck_calls() -> None:
 
 
 # --- after a failed booking ----------------------------------------------------------------------
+
+
+async def on_offer_tap(user: User, booking_id: int, yes: bool, chat_id: int, message_id: int) -> None:
+    """`of:<id>:y|n` on a slot the place offered instead: Yes is the approval of a call back to book that
+    slot (a new approved row, through the normal gate and one dial); No drops the offer."""
+    if not yes:
+        refused = await _set_offer(user, booking_id, state="declined", state_reason="alternative_refused")
+        if refused is None:
+            await _explain_no_row(user, booking_id, chat_id, message_id)
+        else:
+            await telegram.edit_message(chat_id, message_id, await _t(user, "approval.cancelled"))
+        return
+    async with db.session() as s, s.begin():
+        # Taking the offer and inserting the call back are one transaction: a double tap gets one row.
+        offer = await _set_offer(user, booking_id, s=s, state="cancelled", state_reason="called_back")
+        if offer is not None:
+            b = Booking(
+                user_id=user.id,
+                callback_of_id=offer.id,
+                place_id=offer.place_id,
+                service=offer.service,
+                party_size=offer.party_size,
+                local_date=offer.offered_date,
+                time=offer.offered_time,
+                customer_name=offer.customer_name,
+                note=offer.note,
+                state="approved",
+                approval_msg_id=message_id,
+                expires_at=now_utc() + PROPOSAL_TTL,
+                approved_at=now_utc(),
+                approved_via="button",
+            )
+            s.add(b)
+            await s.flush()
+        else:  # a retry of a tap that inserted the call back but stopped before the call
+            b = await s.scalar(
+                select(Booking).where(
+                    Booking.callback_of_id == booking_id,
+                    Booking.user_id == user.id,
+                    Booking.state == "approved",
+                )
+            )
+    if b is None:
+        await _explain_no_row(user, booking_id, chat_id, message_id)
+        return
+    loaded = await _load(b.id)
+    await _edit_quietly(chat_id, message_id, await _t(user, "booking.calling", place=loaded[1].name))
+    await place_call(user, b)
+
+
+async def _set_offer(user: User, booking_id: int, s: Any = None, **values: Any) -> Booking | None:
+    """Close the user's unexpired offer `booking_id` once; None if it isn't one (any more)."""
+    stmt = (
+        update(Booking)
+        .where(
+            Booking.id == booking_id,
+            Booking.user_id == user.id,
+            Booking.state == "alternative",
+            Booking.expires_at > func.now(),
+        )
+        .values(updated_at=func.now(), **values)
+        .returning(Booking)
+    )
+    if s is not None:
+        return (await s.execute(stmt)).scalar_one_or_none()
+    async with db.session() as s2, s2.begin():
+        return (await s2.execute(stmt)).scalar_one_or_none()
 
 
 async def on_alternative_tap(user: User, booking_id: int, event_id: int) -> None:

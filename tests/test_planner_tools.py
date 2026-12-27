@@ -205,4 +205,6 @@ def test_deploy_settings_match_design():
     assert [f["name"] for f in functions] == list(tools.TOOLS)
     propose = functions[4]["parameters"]
     assert propose["additionalProperties"] is False
-    assert set(propose["required"]) == {"place_ref", "date", "time", "party_size"}
+    assert set(propose["required"]) == {"place_ref", "date", "time"}  # party_size: tables only
+    ask = functions[list(tools.TOOLS).index("ask_place")]["parameters"]
+    assert set(ask["required"]) == {"place_ref", "question"} and ask["additionalProperties"] is False

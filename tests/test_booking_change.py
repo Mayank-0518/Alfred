@@ -103,7 +103,7 @@ async def test_propose_change_for_a_past_booking(fk):
 
 async def test_cancel_confirmed(fk):
     u = await make_user()
-    orig, item_id = await booked(u)
+    orig, item_id = await booked(u, reference="A47")
     out = await bookings.propose_change(u, item_id=item_id, action="cancel")
     assert out["status"] == "waiting_for_user_approval"
     _, text, buttons = fk.sent[0]
@@ -115,9 +115,10 @@ async def test_cancel_confirmed(fk):
     av = cfg["agent_variables"]
     assert (av["call_purpose"], av["booking_time"], av["original_time"]) == ("cancel", "1:30 PM", "1:30 PM")
     assert av["original_date"] == av["booking_date"] == f"{DAY:%A} {DAY.day} {DAY:%B}"
+    assert av["original_reference"] == "A47"
     assert cfg["app_overrides"]["initial_bot_message"] == (
         "Hello, I'm an AI assistant calling on behalf of a customer, Asha. "
-        f"I'd like to cancel a table booking for 2 people on {av['booking_date']} at 1:30 PM. "
+        f"I'd like to cancel a booking for a table for 2 people on {av['booking_date']} at 1:30 PM. "
         "Could you help with that?"
     )
     change = await tb.get(out["booking_id"])
@@ -178,8 +179,8 @@ async def test_move_confirmed(fk, agreed):
     assert av["original_date"] == f"{DAY:%A} {DAY.day} {DAY:%B}"
     assert av["booking_date"] == f"{NEW_DAY:%A} {NEW_DAY.day} {NEW_DAY:%B}"
     assert cfg["app_overrides"]["initial_bot_message"] == (
-        "Hello, I'm an AI assistant calling on behalf of a customer, Asha. I'd like to move a table booking "
-        f"for 2 people from {av['original_date']} at 1:30 PM to {av['booking_date']} at 8 PM. "
+        "Hello, I'm an AI assistant calling on behalf of a customer, Asha. I'd like to move a booking for a "
+        f"table for 2 people from {av['original_date']} at 1:30 PM to {av['booking_date']} at 8 PM. "
         "Is that possible?"
     )
 

@@ -30,10 +30,12 @@ HEADERS = {"User-Agent": "alfred-telegram-bot/0.1 (Sarvam hackathon)"}
 RADIUS_M = 2500
 IST_OFFSET_MIN = 330
 
-# What the user asked for -> OSM tag filters. First match wins; restaurants are the default.
+# What the user asked for -> OSM tag filters. First match wins (a key longer than 3 letters also matches as a
+# word prefix). No match: restaurants for a food (or no) kind, any shop for another kind.
 CATEGORIES: list[tuple[tuple[str, ...], list[str]]] = [
+    (("spa", "massage"), ['["leisure"="spa"]', '["shop"="massage"]', '["amenity"="spa"]']),
     (
-        ("barber", "haircut", "hair", "salon", "parlour", "parlor", "spa"),
+        ("barber", "haircut", "hair", "salon", "parlour", "parlor"),
         ['["shop"~"^(hairdresser|beauty|barber)$"]'],
     ),
     (
@@ -47,8 +49,35 @@ CATEGORIES: list[tuple[tuple[str, ...], list[str]]] = [
     (("pharmacy", "chemist", "medical", "medicine"), ['["amenity"="pharmacy"]', '["shop"="chemist"]']),
     (("gym", "fitness", "yoga"), ['["leisure"~"^(fitness_centre|sports_centre)$"]']),
     (("bar", "pub", "brewery", "beer", "drinks"), ['["amenity"~"^(bar|pub|biergarten)$"]']),
+    (("cinema", "movie", "movies", "film", "theatre", "theater", "multiplex"),
+     ['["amenity"~"^(cinema|theatre)$"]']),
+    # Not "hotel": in South India a hotel is usually a restaurant ("Andhra hotel"), so it stays a food search.
+    (("lodge", "lodging", "resort", "hostel", "guesthouse", "stay", "room", "rooms"),
+     ['["tourism"~"^(hotel|guest_house|hostel|motel)$"]']),
+    (
+        ("car", "bike", "motorbike", "motorcycle", "scooter", "mechanic", "garage", "tyre", "tire"),
+        ['["shop"~"^(car_repair|motorcycle_repair|tyres|car)$"]'],
+    ),
+    (
+        ("electronics", "electronic", "mobile", "phone", "laptop", "computer", "gadget", "tv"),
+        ['["shop"~"^(electronics|mobile_phone|computer|appliance)$"]'],
+    ),
+    (
+        ("grocery", "groceries", "supermarket", "kirana", "provisions"),
+        ['["shop"~"^(supermarket|convenience|greengrocer)$"]'],
+    ),
+    (("clothes", "clothing", "apparel", "fashion", "saree", "shoes", "footwear"),
+     ['["shop"~"^(clothes|shoes|boutique|fashion)$"]']),
+    (("books", "bookshop", "bookstore", "stationery"), ['["shop"~"^(books|stationery)$"]']),
+    (("hardware", "tools", "plumbing", "electrical"), ['["shop"~"^(hardware|doityourself|paint)$"]']),
 ]
 FOOD = ['["amenity"~"^(restaurant|fast_food|food_court)$"]']
+SHOPS = ['["shop"]']
+# Planner kinds that mean "somewhere to eat" (no kind at all also means food, as before).
+FOOD_KINDS = {
+    "restaurant", "restaurants", "meal", "food", "dinner", "lunch", "breakfast", "brunch", "eat", "eatery",
+    "dining", "dhaba", "snacks", "takeaway", "place", "places",
+}
 STOP = {
     "in",
     "at",
@@ -92,7 +121,8 @@ async def find(
     # Same names repeat across India (two Hosakotes near Bengaluru); the planner checks this matches.
     centre, near = geo[:2], geo[2]
     words = _words(f"{request_text} {query}")
-    elements = await _overpass(_search_ql(_filters(words), centre))
+    kind = request_text.partition(":")[0] if ":" in request_text else ""
+    elements = await _overpass(_search_ql(_filters(words, kind), centre))
     rows = [r for r in (_row(e) for e in elements) if r]
     if not rows:
         return {"places": [], "recommended_place_id": None, "searched_near": near}
@@ -238,11 +268,12 @@ def _words(text: str) -> list[str]:
     return [w for w in re.findall(r"[a-z]+", text.lower()) if w not in STOP and len(w) > 2]
 
 
-def _filters(words: list[str]) -> list[str]:
+def _filters(words: list[str], kind: str = "") -> list[str]:
     for keys, filters in CATEGORIES:
         if any(w == k or (len(k) > 3 and w.startswith(k)) for w in words for k in keys):
             return filters
-    return FOOD
+    kind_words = re.findall(r"[a-z]+", kind.lower())
+    return FOOD if not kind_words or FOOD_KINDS & set(kind_words) else SHOPS
 
 
 def _search_ql(filters: list[str], centre: tuple[float, float]) -> str:
@@ -278,7 +309,7 @@ def _row(e: dict) -> dict[str, Any] | None:
             "lat": lat,
             "lon": lon,
             "cuisine": tags.get("cuisine"),
-            "kind": tags.get("amenity") or tags.get("shop") or tags.get("leisure"),
+            "kind": tags.get("amenity") or tags.get("shop") or tags.get("leisure") or tags.get("tourism"),
         },
         "utc_offset_min": None,
         "maps_url": f"https://www.openstreetmap.org/{e['type']}/{e['id']}",

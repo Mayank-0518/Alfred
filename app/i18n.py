@@ -43,6 +43,11 @@ TEMPLATES: dict[str, str] = {
     "approval.cancel_ask": "Shall I call {place} to cancel your table for {n} on {date} at {time}?",
     "approval.move_ask": "Shall I call {place} to move your table for {n} from {old_date} at {old_time} "
                          "to {date} at {time}?",
+    "approval.ask_any": "Shall I call {place} and book {service} on {date} at {time}?",
+    "approval.cancel_ask_any": "Shall I call {place} to cancel your booking ({service}) on {date} at {time}?",
+    "approval.move_ask_any": "Shall I call {place} to move your booking ({service}) from {old_date} at "
+                             "{old_time} to {date} at {time}?",
+    "approval.inquire_ask": "Shall I call {place} and ask: {question}?",
     "approval.fallback": "If {time} is full, {fallback} is fine.",
     "approval.note": "I'll also tell them: {note}",
     "approval.book": "Book",
@@ -55,9 +60,19 @@ TEMPLATES: dict[str, str] = {
     "approval.cancelled": "Okay, I won't call.",
     "booking.calling": "Calling {place} now. I'll tell you what they say.",
     "booking.confirmed": "Table confirmed by phone: {place}, {n} people, {date} at {time}.",
+    "booking.confirmed_any": "Booked by phone: {service} at {place}, {date} at {time}.",
     "booking.confirmed_note": "They said: {note}",
+    "booking.reference": "Ref: {ref}",
+    "booking.alternative": "{place} can't do {time} but offered {offered_time} on {offered_date}. "
+                           "Shall I call back to book it?",
+    "booking.call_back": "Yes, call back",
+    "booking.no": "No",
+    "inquiry.answered": "{place} said: {answer}",
+    "inquiry.unclear": "I called {place} but didn't get a clear answer. You can call them: {phone}",
     "booking.declined": "{place} couldn't give a table. You can call them: {phone}",
     "booking.unclear": "I called {place} but couldn't confirm the table. Please call them: {phone}",
+    "booking.declined_any": "{place} couldn't take the booking. You can call them: {phone}",
+    "booking.unclear_any": "I called {place} but couldn't confirm the booking. Please call them: {phone}",
     "booking.not_reached": "{place} didn't answer. You can call them: {phone}",
     "booking.not_called": "I couldn't call {place} ({reason}). Their number: {phone}",
     "booking.reason.disabled": "calls are off right now",
@@ -72,6 +87,10 @@ TEMPLATES: dict[str, str] = {
     "booking.try_another": "Try another place",
     "booking.cancelled_by_phone": "Cancelled by phone: your table at {place} for {n} on {date} at {time}.",
     "booking.moved_by_phone": "Moved by phone: your table at {place} for {n} is now on {date} at {time}.",
+    "booking.cancelled_by_phone_any": "Cancelled by phone: your booking ({service}) at {place} on {date} at "
+                                      "{time}.",
+    "booking.moved_by_phone_any": "Moved by phone: your booking ({service}) at {place} is now on {date} at "
+                                  "{time}.",
     "change.declined": "{place} couldn't make that change, so your booking still stands. "
                        "You can call them: {phone}",
     "change.unclear": "I called {place} but couldn't confirm the change, so I've kept your booking in the "
@@ -82,6 +101,7 @@ TEMPLATES: dict[str, str] = {
     # day plan
     "plan.header": "Your plan for {date}",
     "plan.booked_line": "Table confirmed by phone",
+    "plan.booked_line_any": "Confirmed by phone",
     "plan.empty": "Nothing planned for {date}.",
     "plan.voice_intro": "Here is your plan for {date}.",
     # voice notes

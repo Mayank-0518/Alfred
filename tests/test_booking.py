@@ -139,6 +139,13 @@ async def get(booking_id) -> Booking:
         return await s.get(Booking, booking_id)
 
 
+bookings_vars = {
+    "call_purpose", "place_name", "service", "party_size", "booking_date", "booking_date_iso", "booking_time",
+    "fallback_time", "customer_first_name", "note", "original_date", "original_time", "original_reference",
+    "question", "callback_context",
+}
+
+
 def dials(fk):
     return [r for r in fk.requests if r.method == "POST"]
 
@@ -217,8 +224,14 @@ async def test_tap_yes_dials_once(f):
     assert body["user_config"]["user_phone_number"] == TEST_PHONE  # never the real number outside prod
     av = body["app_config"]["agent_variables"]
     assert (av["booking_time"], av["fallback_time"], av["party_size"]) == ("1 PM", "1:30 PM", "2")
-    assert not {"call_purpose", "original_date", "original_time"} & set(av)  # unchanged for plain bookings
-    assert body["app_config"]["app_overrides"]["initial_bot_message"].startswith("Hello, I'm an AI assistant")
+    assert set(av) == bookings_vars and all(isinstance(v, str) for v in av.values())  # always all of them
+    assert (av["call_purpose"], av["service"], av["original_date"], av["question"]) == (
+        "book", "a table for 2 people", "", ""
+    )
+    assert body["app_config"]["app_overrides"]["initial_bot_message"] == (
+        "Hello, I'm an AI assistant calling on behalf of a customer, Asha. I'd like to book a table for 2 "
+        f"people for {av['booking_date']} at 1 PM. Is that possible?"
+    )
     assert body["webhook_config"]["url"] == f"https://bot.example/calls/{b.call_token}"
     assert f.edits[0][2].startswith("booking.calling")
     async with db.session() as s:

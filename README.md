@@ -1,10 +1,11 @@
 # Alfred
 
-Alfred is a Telegram assistant that plans your day in your own language and **phones restaurants for you**.
+Alfred is a Telegram assistant that plans your day in your own language and **makes phone calls for you**.
 Type or send a voice note in Hindi, English, Hinglish, Kannada, Tamil or any of the 11 major Indian
 languages: *"kal raat 8 baje do logon ke liye Chinese dinner, Indiranagar mein"*. Alfred asks what it still
-needs, finds places nearby, and, **only after you tap a button**, calls the restaurant with an AI voice
-agent to book, cancel or move your table. Every morning it sends your plan as a message and a voice note.
+needs, finds places nearby, and, **only after you tap a button**, has an AI voice agent phone the place: to
+book a table, a haircut or an appointment, cancel or move a booking, or just ask a question ("is the iPhone
+16 in stock?"). Every morning it sends your plan as a message and a voice note.
 
 Built on Sarvam AI for the Sarvam Year-End Hackathon. Try it on Telegram: **[@alfredmk_bot](https://t.me/alfredmk_bot)**.
 
@@ -42,6 +43,9 @@ You never need exact commands for planning: just talk to it.
 | "Move the haircut to 7" | Changes the plan item |
 | "Cancel dinner" (a table booked by Alfred) | Offers to **phone the restaurant to cancel** |
 | "Move my dinner to Monday 8 PM" (a booked table) | Offers to **phone the restaurant to move it** |
+| "Book a haircut at Cloud 9 tomorrow at 6" | Offers to **phone the salon to book the appointment** |
+| "Call Croma Indiranagar and ask if the iPhone 16 128 GB is in stock" | Offers to **phone the shop and ask**, then tells you their answer |
+| "Does Apollo Clinic have a slot today?" | Offers to **phone and ask**; nothing is booked |
 | A photo of a wedding card, ticket or appointment slip | Reads the date, time and place, and offers to add it to your plan |
 
 Alfred understands mixed languages ("Hinglish") and replies in the language and script you use: write
@@ -57,7 +61,7 @@ closer", "a pure veg place").
 Place data comes from OpenStreetMap, which has no ratings or prices, and many places don't list opening
 hours or phone numbers.
 
-### Booking a table by phone
+### Booking by phone (a table, a haircut, an appointment)
 
 1. After you pick a place, Alfred sends an **approval card**: *"Shall I call Spicy Corner and book a table
    for 2 on Sunday, 27 December at 20:00?"* with **Book** and **Don't book** buttons.
@@ -67,9 +71,15 @@ hours or phone numbers.
    for the table, and reads the booking back before hanging up. It only shares your first name, the party
    size, the date and the time.
 4. About a minute after the call you get the result:
-   - **"Table confirmed by phone…"**: the booking is added to your plan.
-   - **Declined, not reached or unclear**: Alfred tells you what happened, gives you the restaurant's number,
-     and offers **Try another place**. It never redials on its own.
+   - **"Table confirmed by phone…"** (or "Booked by phone…" for appointments): the booking is added to your
+     plan. If the place gave a **booking ID, token, table or seat number**, the agent repeated it back to
+     check it, and Alfred shows it as **"Ref: T47"** in the message and in `/plan`.
+   - **They offered another time**: the agent never accepts on your behalf. It tells the place it will check
+     with you and call back, and Alfred asks you: *"They can't do 20:00 but offered 21:30 on Sunday. Shall I
+     call back to book it?"* with **Yes, call back** and **No**. Yes places one call-back call that mentions
+     the slot they offered. The offer expires after 30 minutes.
+   - **Declined, not reached or unclear**: Alfred tells you what happened, gives you the place's number, and
+     offers **Try another place**. It never redials on its own.
 
 A booking is marked confirmed only when the voice agent heard a clear yes **and** the agreed time is one
 you approved **and** an independent check of the call transcript (Sarvam Prism) agrees.
@@ -77,7 +87,15 @@ you approved **and** an independent check of the call transcript (Sarvam Prism) 
 If the place lists a second-choice time you approved ("8, or 8:30 if 8 is full"), the agent asks for that
 once. It never accepts any other time on your behalf.
 
-### Cancelling or moving a booked table
+### Asking a place a question
+
+Say *"call Croma Indiranagar and ask if the iPhone 16 128 GB is in stock and the price"* or *"ask Cloud 9 if
+they have a slot this evening"*. Alfred shows a card (*"Shall I call Croma and ask: …?"*) with **Yes, call
+them** and **Don't call**. The agent asks, repeats the key facts back to make sure it heard right, and never
+reserves anything, pays, or gives out your number. You then get *"Croma said: the black 128 GB is available
+(two pieces) for ₹69,900, with a ₹4,000 HDFC offer."* Nothing is booked; if you want it, ask Alfred to book.
+
+### Cancelling or moving a booking
 
 Say *"cancel dinner"* or *"move dinner to tomorrow 9 PM"*. Alfred sends a card such as *"Shall I call Spicy
 Corner to cancel your table for 2 on Sunday, 27 December at 19:00?"* with **Yes, call them** and **Don't
@@ -131,7 +149,7 @@ call**. After you tap, the agent phones the restaurant:
 | **Sarvam Prism** | Checks typed approvals, ranks places, and independently checks every call outcome | `app/bookings.py`, `app/places.py` |
 | **Mayura / Sarvam Translate** | Fixed messages in the user's language and script, translated once and cached | `app/i18n.py`, `scripts/warm_translations.py` |
 | **Bulbul v4 Flash** | The spoken day plan, as a native Telegram voice note | `app/plan.py`, `app/sarvam.py` |
-| **Voice Agents** | The phone calls to book, cancel or move a table; result webhook and analytics | `app/bookings.py`, `agents/caller.md` |
+| **Voice Agents** | The phone calls: book any appointment, cancel, move, ask a question, call back about an offered slot; result webhook and analytics | `app/bookings.py`, `agents/caller.md` |
 | **Document AI** | Reads invitations, tickets and appointment slips | `app/photos.py` |
 | **Token Factory (Clef)** | Grades the scripted test conversations | `scripts/run_evals.py` |
 | **Language identification** | Detects the user's language and script | `app/sarvam.py` |
@@ -154,8 +172,8 @@ Telegram ──webhook──▶ FastAPI routes ──▶ events table (PostgreSQ
   `/calls/{token}`, `/healthz`) only save an event and return immediately; a worker in the same process does
   the work. PostgreSQL is also the queue, so nothing is lost on a restart.
 - **The planner** is a Sarvam Managed Agent running `sarvam-105b`. It understands requests, asks follow-up
-  questions and calls seven of our functions (search places, read the plan, save and remove plan items,
-  propose a booking, propose a cancel or move, save the user's area). It can only *propose* a call.
+  questions and calls eight of our functions (search places, read the plan, save and remove plan items,
+  propose a booking, propose a cancel or move, ask a place a question, save the user's area). It can only *propose* a call.
 - **The call gate is plain code.** A call is placed only after a saved approval, through a single database
   update that can succeed once, after checks on hours, timing and concurrency. Exactly one call per approval,
   never a redial. The phone number always comes from the place data, never from the model or a message.
@@ -282,7 +300,7 @@ uv run python -m scripts.deploy_agent
 ```
 
 This creates (or updates) a Managed Agent named `day-planner` in your Sarvam account from
-`agents/planner.md`, with the model `sarvam-105b`, our seven function tools, and only the `clarify` and
+`agents/planner.md`, with the model `sarvam-105b`, our eight function tools, and only the `clarify` and
 `web_search` built-in tools. It prints the agent ID. Put it in `.env` and restart the app:
 
 ```dotenv
@@ -346,9 +364,10 @@ claude mcp add --transport http sarvam-voice-agents https://mcp.sarvam.ai/voice-
 Restart Claude Code in that folder, type `/mcp`, choose **sarvam-voice-agents → Authenticate** and sign in
 (the sign-in lasts 24 hours). Then ask Claude to create the agent from `agents/caller.md`. It should:
 
-1. Create the agent with the input variables (`place_name`, `party_size`, `booking_date`, `booking_time`,
-   `fallback_time`, `customer_first_name`, `note`, `call_purpose`, `original_date`, `original_time`) and the
-   result variables (`booking_outcome`, `agreed_time`, `notes`), the languages, the voice and the greeting.
+1. Create the agent with the 15 per-call input variables and the 7 result variables listed in
+   `agents/caller.md` (`call_purpose`, `service`, `question`, `callback_context`, … and `booking_outcome`,
+   `agreed_time`, `offered_date`, `offered_time`, `reference_code`, `answer`, `notes`), the languages, the voice
+   and the greeting.
 2. Add the instructions, the voicemail message and the silence nudges.
 3. Test it in text chat, then **commit** a version.
 4. Read the connection ID and number with the `telephony` tool.
@@ -357,7 +376,7 @@ Fill in the results:
 
 ```dotenv
 SARVAM_CALL_APP_ID=Alfred-Tabl-...
-SARVAM_CALL_APP_VERSION=2            # the committed version number
+SARVAM_CALL_APP_VERSION=3            # the committed version number
 SARVAM_CONNECTION_ID=...
 SARVAM_CALL_NUMBER=+9180XXXXXXXX     # the number you rented, E.164
 ```

@@ -209,7 +209,8 @@ async def expire_proposals() -> int:
     async with db.session() as s, s.begin():
         res = await s.execute(
             update(Booking)
-            .where(Booking.state == "proposed", Booking.expires_at < func.now())
+            # proposals waiting for a tap, and slots a place offered that the user never answered
+            .where(Booking.state.in_(("proposed", "alternative")), Booking.expires_at < func.now())
             .values(state="expired")
         )
         return res.rowcount

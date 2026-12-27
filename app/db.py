@@ -133,8 +133,11 @@ class Search(Base):
 BOOKING_STATES = (
     "proposed", "approved", "calling", "confirmed", "declined", "unclear",
     "not_reached", "not_called", "cancelled", "expired",
+    "alternative",  # the place offered another slot (offered_date/offered_time); the user may call back
+    "answered",  # an inquiry call got its answer
 )
-BOOKING_KINDS = ("book", "cancel", "reschedule")  # cancel/reschedule: a call about original_booking_id
+# cancel/reschedule: a call about original_booking_id; inquire: a question, nothing is booked
+BOOKING_KINDS = ("book", "cancel", "reschedule", "inquire")
 
 
 class Booking(Base):
@@ -152,13 +155,23 @@ class Booking(Base):
     original_booking_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("bookings.id", ondelete="SET NULL")
     )
+    # A call back about an alternative slot that `callback_of_id`'s call was offered.
+    callback_of_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("bookings.id", ondelete="SET NULL")
+    )
     place_id: Mapped[str] = mapped_column(Text, ForeignKey("places.place_id"))
-    party_size: Mapped[int] = mapped_column(Integer)
+    service: Mapped[str | None] = mapped_column(Text)  # spoken English, e.g. "a haircut"; None = a table
+    party_size: Mapped[int | None] = mapped_column(Integer)
     local_date: Mapped[date] = mapped_column(Date)
     time: Mapped[dtime] = mapped_column(Time)
     fallback_time: Mapped[dtime | None] = mapped_column(Time)
     customer_name: Mapped[str] = mapped_column(Text)
     note: Mapped[str | None] = mapped_column(Text)
+    question: Mapped[str | None] = mapped_column(Text)
+    answer: Mapped[str | None] = mapped_column(Text)
+    reference: Mapped[str | None] = mapped_column(Text)
+    offered_date: Mapped[date | None] = mapped_column(Date)
+    offered_time: Mapped[dtime | None] = mapped_column(Time)
     state: Mapped[str] = mapped_column(Text, server_default="proposed")
     state_reason: Mapped[str | None] = mapped_column(Text)
     approval_msg_id: Mapped[int | None] = mapped_column(BigInteger)

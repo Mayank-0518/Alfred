@@ -33,10 +33,14 @@ class _Args(BaseModel):
 
 
 class SearchPlaces(_Args):
-    """Find real places (restaurants, cafes, salons, shops) with rating, price, opening hours and whether we
-    can phone them. Returns refs like "s41.1" to use with save_plan_item and propose_booking."""
+    """Find real places (restaurants, cafes, salons, clinics, shops, cinemas, hotels, garages) with opening
+    hours and whether we can phone them. Returns refs like "s41.1" to use with save_plan_item, propose_booking
+    and ask_place."""
 
-    kind: str = Field(max_length=40, description="restaurant, cafe, salon, bar, shop, ...")
+    kind: str = Field(
+        max_length=40,
+        description="restaurant, cafe, salon, clinic, electronics shop, cinema, hotel, car service, ...",
+    )
     query: str = Field(min_length=1, max_length=200, description="e.g. 'rooftop Chinese'")
     area: str | None = Field(None, max_length=200, description="Neighbourhood and city; default: home area")
     date: dt.date | None = Field(None, description="Day of the visit, YYYY-MM-DD")
@@ -79,13 +83,19 @@ class RemovePlanItem(_Args):
 
 
 class ProposeBooking(_Args):
-    """Ask the user to approve a phone call to book a table. Shows the user Book / Don't book buttons; the
-    call happens only after they approve. Does not book anything by itself."""
+    """Ask the user to approve a phone call to book a table or any appointment (haircut, doctor, car service,
+    ...). Shows the user Book / Don't book buttons; the call happens only after they approve. Does not book
+    anything by itself."""
 
     place_ref: str = Field(pattern=REF_PATTERN, description="A ref from search_places")
     date: dt.date = Field(description="YYYY-MM-DD")
     time: dt.time = Field(description="HH:MM 24-hour")
-    party_size: int = Field(ge=1, le=20)
+    service: str | None = Field(
+        None, max_length=80,
+        description="What to book, in spoken English, e.g. 'a haircut', 'a doctor's appointment'; "
+        "leave out for a restaurant table",
+    )
+    party_size: int | None = Field(None, ge=1, le=20, description="Needed for a table; optional otherwise")
     fallback_time: dt.time | None = Field(None, description="Acceptable other time, within 90 minutes")
     note: str | None = Field(None, max_length=100, description="e.g. 'window seat'")
 
@@ -109,6 +119,18 @@ class ProposeBookingChange(_Args):
         if self.action == "move" and self.date is None and self.time is None:
             raise ValueError("move needs a new date or time")
         return self
+
+
+class AskPlace(_Args):
+    """Ask the user to approve a phone call that asks a place one question (stock, free slots, prices,
+    timings, ...). Shows the user Yes / Don't call buttons; the call happens only after they approve, and our
+    system sends the user the answer. Books nothing."""
+
+    place_ref: str = Field(pattern=REF_PATTERN, description="A ref from search_places")
+    question: str = Field(
+        min_length=3, max_length=300,
+        description="One question in spoken English, e.g. 'Do you have the iPhone 16 in stock?'",
+    )
 
 
 class UpdateProfile(_Args):
@@ -215,8 +237,15 @@ async def propose_booking(user: User, a: ProposeBooking) -> dict[str, Any]:
         return _err("unknown_place_ref")
     return await bookings.propose(
         user, place_id=place.place_id, day=a.date, at=a.time, party_size=a.party_size,
-        fallback=a.fallback_time, note=a.note,
+        fallback=a.fallback_time, note=a.note, service=a.service,
     )
+
+
+async def ask_place(user: User, a: AskPlace) -> dict[str, Any]:
+    place = await _resolve_ref(user, a.place_ref)
+    if place is None:
+        return _err("unknown_place_ref")
+    return await bookings.propose_inquiry(user, place_id=place.place_id, question=a.question)
 
 
 async def propose_booking_change(user: User, a: ProposeBookingChange) -> dict[str, Any]:
@@ -247,6 +276,7 @@ TOOLS: dict[str, tuple[type[_Args], Tool]] = {
     "remove_plan_item": (RemovePlanItem, remove_plan_item),
     "propose_booking": (ProposeBooking, propose_booking),
     "propose_booking_change": (ProposeBookingChange, propose_booking_change),
+    "ask_place": (AskPlace, ask_place),
     "update_profile": (UpdateProfile, update_profile),
 }
 
