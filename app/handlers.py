@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select, update
 
-from app import agent, bookings, db, i18n, photos, plan, sarvam, telegram, worker
+from app import agent, bookings, db, dub, i18n, photos, plan, sarvam, telegram, worker
 from app.config import get_settings
 from app.db import Booking, Event, PlannerSession, User
 from app.errors import PermanentError
@@ -30,6 +30,7 @@ def register() -> None:
         "call_check": bookings.handle_call_check,
         "morning_plan": handle_morning_plan,
         "doc_job": photos.handle_doc_job,
+        "dub_job": dub.handle_dub_job,
         "dictate_job": handle_dictate_job,
     })
     worker.on_final_failure = tell_user_failed
@@ -94,6 +95,9 @@ async def handle_tg_update(event: Event) -> None:
         await photos.start(
             user, largest["file_id"], largest["file_unique_id"], event.id, count=_first_attempt(event)
         )
+    elif media := msg.get("video") or msg.get("video_note") or msg.get("audio"):
+        is_video = "audio" not in msg
+        await dub.start(user, media, is_video, event, count=_first_attempt(event))
     elif (text := (msg.get("text") or "").strip()).startswith("/"):
         await on_command(user, text, event)
     elif text:
@@ -119,6 +123,8 @@ async def on_text(
 
 
 async def update_language(user: User, text: str) -> None:
+    if user.lang not in sarvam.CORE_LANGS:
+        return  # language ID knows only the 11 core languages; it would misread Urdu or Konkani
     try:
         lang, script = await sarvam.identify_language(text)
     except Exception:  # noqa: BLE001 - keep the stored language if detection fails

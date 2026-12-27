@@ -311,7 +311,7 @@ def test_fmt_date_and_time():
     assert i18n.fmt_date(d, "en-IN") == "Sunday, 27 December"
     assert i18n.fmt_date(d, "hi-IN") == "रविवार, 27 दिसंबर"
     assert i18n.fmt_date(d, "as-IN") == "Sunday, 27 December"
-    for lang in i18n.LANGUAGES:
+    for lang in i18n._NAMES:
         assert i18n.fmt_date(date(2026, 1, 5), lang)  # Monday, January: every table has 7 + 12 names
         days, months = i18n._NAMES[lang]
         assert (len(days), len(months)) == (7, 12)
@@ -326,7 +326,7 @@ async def test_warm_fills_cache_and_skips_cached(monkeypatch):
     await i18n.store_template("a", "hi-IN", "native", "cached {name}")
     calls = []
     stored, failed = await warm_translations.warm(bracket(calls), interval=0)
-    assert (stored, failed) == (2 * 11 - 1, 0)  # 2 keys x (10 native + Hindi Latn), one cached
+    assert (stored, failed) == (2 * 23 - 1, 0)  # 2 keys x (22 native + Hindi Latn), one cached
     r = await rows()
     assert r[("a", "hi-IN", "native")] == "cached {name}"
     assert r[("a", "hi-IN", "Latn")] == "<Hello {name}!>"

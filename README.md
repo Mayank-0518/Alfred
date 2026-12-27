@@ -47,9 +47,18 @@ You never need exact commands for planning: just talk to it.
 | "Call Croma Indiranagar and ask if the iPhone 16 128 GB is in stock" | Offers to **phone the shop and ask**, then tells you their answer |
 | "Does Apollo Clinic have a slot today?" | Offers to **phone and ask**; nothing is booked |
 | A photo of a wedding card, ticket or appointment slip | Reads the date, time and place, and offers to add it to your plan |
+| A video or audio clip up to 60 s (a food reel in Tamil, a friend's message in Bengali) | **Dubs it into your language** in the speaker's own cloned voice and sends it back |
 
 Alfred understands mixed languages ("Hinglish") and replies in the language and script you use: write
 in Roman Hindi and it answers in Roman Hindi.
+
+**23 languages.** English and all 22 scheduled Indian languages:
+
+| What works | Languages |
+| --- | --- |
+| Everything: text, voice notes, spoken morning plan, auto-detected from what you write | English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu |
+| Text and voice notes (pick it once with `/language`; the morning plan comes as text) | Assamese, Urdu, Nepali, Konkani, Kashmiri, Sindhi, Sanskrit, Santali, Manipuri, Bodo, Maithili, Dogri |
+| Dubbing a clip into your language | The first group, and Assamese |
 
 ### Choosing a place
 
@@ -131,7 +140,7 @@ call**. After you tap, the agent phones the restaurant:
   is open (when its hours are known). In test mode (`APP_ENV=dev`) calls ring the operator's phone, so they
   work at any hour. Either way, a booking must be at least 30 minutes away; a cancellation can be made right
   up to the booked time.
-- **Daily limits per person:** 100 messages, 10 minutes of voice notes, 20 place searches, 10 photos. There
+- **Daily limits per person:** 100 messages, 10 minutes of voice notes, 20 place searches, 10 photos, 3 dubbed clips. There
   is no limit on calls per person; at most 3 calls run at the same time across all users.
 - **Test mode:** while the bot runs with `APP_ENV=dev` (as during the hackathon demo), every call rings the
   operator's own phone instead of the restaurant.
@@ -147,10 +156,11 @@ call**. After you tap, the agent phones the restaurant:
 | **Dictate** | Voice notes to clean text, keeping only the corrected version of "5, no, 6 baje" | `app/sarvam.py`, `app/handlers.py` |
 | **Saaras v4** | Backup transcription when Dictate is overloaded | `app/sarvam.py` |
 | **Sarvam Prism** | Checks typed approvals, ranks places, and independently checks every call outcome | `app/bookings.py`, `app/places.py` |
-| **Mayura / Sarvam Translate** | Fixed messages in the user's language and script, translated once and cached | `app/i18n.py`, `scripts/warm_translations.py` |
+| **Mayura / Sarvam Translate** | Fixed messages in the user's language and script, translated once and cached (Mayura for the 11 core languages, Sarvam Translate for the other 12) | `app/i18n.py`, `scripts/warm_translations.py` |
 | **Bulbul v4 Flash** | The spoken day plan, as a native Telegram voice note | `app/plan.py`, `app/sarvam.py` |
 | **Voice Agents** | The phone calls: book any appointment, cancel, move, ask a question, call back about an offered slot; result webhook and analytics | `app/bookings.py`, `agents/caller.md` |
 | **Document AI** | Reads invitations, tickets and appointment slips | `app/photos.py` |
+| **Content Studio (Dubbing API)** | Dubs a forwarded video or audio clip into the user's language with voice cloning | `app/dub.py` |
 | **Token Factory (Clef)** | Grades the scripted test conversations | `scripts/run_evals.py` |
 | **Language identification** | Detects the user's language and script | `app/sarvam.py` |
 
@@ -188,6 +198,7 @@ app/tools.py     the planner's functions               app/bookings.py  approval
 app/places.py    OpenStreetMap search and hours        app/plan.py      plan items, clashes, day plan
 app/sarvam.py    Sarvam model APIs                     app/i18n.py      message templates, translations
 app/photos.py    photo to plan item                    app/telegram.py  Telegram Bot API
+app/dub.py       dub a clip into the user's language
 agents/planner.md  the planner's instructions          agents/caller.md the phone agent's instructions
 ```
 
@@ -319,7 +330,7 @@ A new version reaches new conversations (each user gets a new one every day).
 uv run python -m scripts.warm_translations
 ```
 
-Translates every fixed message into the 10 Indian languages once (about 20 minutes, kept under Sarvam's
+Translates every fixed message into the 22 Indian languages once (about 45 minutes, kept under Sarvam's
 60-requests-a-minute limit) and caches them. Without it, messages are translated the first time each one is
 needed.
 
@@ -436,7 +447,7 @@ sleep when idle won't work, because the morning plans and call follow-ups run on
 | `CALL_USER_ALLOWLIST` | Calls | `*` for everyone, or Telegram user IDs |
 | `CALL_TEST_NUMBER` | Calls in dev | Your own phone, E.164 |
 | `TUNNEL_TOKEN` | Named tunnel | Only for `--profile tunnel` |
-| `LIMIT_MESSAGES`, `LIMIT_VOICE_SECONDS`, `LIMIT_SEARCHES`, `LIMIT_PHOTOS` | Abuse limits | Per person per day; defaults 100, 600, 20, 10 |
+| `LIMIT_MESSAGES`, `LIMIT_VOICE_SECONDS`, `LIMIT_SEARCHES`, `LIMIT_PHOTOS`, `LIMIT_DUBS` | Abuse limits | Per person per day; defaults 100, 600, 20, 10, 3 |
 | `LIMIT_CALLS` | Calls | Per person per day; `0` (default) = no limit |
 | `MAX_CONCURRENT_CALLS` | Calls | Calls running at once across all users; default 3 (Sarvam's pay-as-you-go cap is 4) |
 
@@ -509,6 +520,7 @@ Approximate Sarvam prices (pay as you go, before GST):
 | Spoken plan (Bulbul) | ₹2 per 1,000 characters |
 | Translation | ₹2 per 1,000 characters, once per message and language |
 | Prism checks | ₹4 per million input tokens |
+| Dubbing a clip (Content Studio) | ₹40 per minute of source; clips are capped at 60 s and 3 a day per person |
 
 OpenStreetMap search is free; please keep usage light, as its public servers ask.
 
@@ -517,11 +529,11 @@ OpenStreetMap search is free; please keep usage light, as its public servers ask
 ## Privacy
 
 - Alfred stores your Telegram ID, first name, language, area, plans and bookings, and nothing else. Voice
-  notes, photos and call transcripts are processed in memory and never saved by Alfred.
+  notes, photos, clips to dub and call transcripts are processed in memory and never saved by Alfred.
 - Sarvam never receives your Telegram ID or username. The restaurant hears only your first name, the party
   size, the date and the time.
 - **What Sarvam keeps:** model API inputs follow the workspace retention setting (set it to 0 days, step 3);
-  Document AI keeps uploaded photos for 8–45 days; Voice Agents keeps call recordings and transcripts per its
+  Document AI keeps uploaded photos for 8–45 days; Content Studio keeps dubbing jobs per its own retention; Voice Agents keeps call recordings and transcripts per its
   own retention setting, and `/forget` cannot delete calls already made.
 - OpenStreetMap (Nominatim, Overpass) receives place search queries (what and where), not who asked.
 - `/forget` deletes your plans, bookings, conversation history and profile from Alfred and Sarvam's planner.

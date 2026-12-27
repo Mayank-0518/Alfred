@@ -303,7 +303,7 @@ async def send_day_plan(user: User, day: date, mark_sent: bool) -> None:
         spoken = _fit("\n".join([intro, *lines]))
     await telegram.send_message(user.tg_chat_id, text)
 
-    if user.lang in i18n.LANGUAGES:  # Bulbul speaks only the 11 core languages
+    if user.lang in sarvam.VOICE:  # Bulbul speaks only the 11 core languages
         try:
             audio = await sarvam.speak(spoken, user.lang)
             await telegram.send_voice(user.tg_chat_id, audio)

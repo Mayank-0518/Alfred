@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     limit_voice_seconds: int = 600
     limit_searches: int = 20
     limit_photos: int = 10
+    limit_dubs: int = 3  # Content Studio dubbing costs ₹40 a minute
     limit_calls: int = 0  # calls per user per day; 0 = no per-user cap
     max_concurrent_calls: int = 3
     planner_threads: int = 8

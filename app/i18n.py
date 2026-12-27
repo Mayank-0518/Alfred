@@ -22,6 +22,10 @@ LANGUAGES = {
     "en-IN": "English", "hi-IN": "हिन्दी", "bn-IN": "বাংলা", "gu-IN": "ગુજરાતી", "kn-IN": "ಕನ್ನಡ",
     "ml-IN": "മലയാളം", "mr-IN": "मराठी", "od-IN": "ଓଡ଼ିଆ", "pa-IN": "ਪੰਜਾਬੀ", "ta-IN": "தமிழ்",
     "te-IN": "తెలుగు",
+    # Sarvam Translate and speech-to-text only: replies are text, the morning plan has no voice note.
+    "as-IN": "অসমীয়া", "ur-IN": "اردو", "ne-IN": "नेपाली", "kok-IN": "कोंकणी", "ks-IN": "کٲشُر",
+    "sd-IN": "سنڌي", "sa-IN": "संस्कृतम्", "sat-IN": "ᱥᱟᱱᱛᱟᱲᱤ", "mni-IN": "ꯃꯤꯇꯩꯂꯣꯟ", "brx-IN": "बड़ो",
+    "mai-IN": "मैथिली", "doi-IN": "डोगरी",
 }
 
 TEMPLATES: dict[str, str] = {
@@ -32,7 +36,8 @@ TEMPLATES: dict[str, str] = {
                "Calls are made by an AI assistant. /forget deletes your data.",
     "ask_area": "Which area do you usually plan around? For example: Indiranagar, Bengaluru.",
     "help": "Tell me what you want to do and when, by text or voice. Commands: /plan today's plan, "
-            "/plan_time 08:00 morning plan time, /plan_off stop the morning plan, /language, /forget.",
+            "/plan_time 08:00 morning plan time, /plan_off stop the morning plan, /language, /forget. "
+            "Send a short video or audio clip and I'll dub it into your language.",
     "language.pick": "Choose your language:",
     "language.set": "Done. I'll reply in this language.",
     "plan_time.usage": "Send it like this: /plan_time 08:00",
@@ -121,6 +126,14 @@ TEMPLATES: dict[str, str] = {
     "limit.messages": "You've reached today's message limit. See you tomorrow!",
     "limit.voice": "You've reached today's voice limit. Please type instead.",
     "limit.photos": "You've reached today's photo limit.",
+    "limit.dubs": "You've reached today's dubbing limit.",
+    # dubbing (Content Studio)
+    "dub.working": "Dubbing this into your language. It takes a minute or two…",
+    "dub.done": "Here it is in your language.",
+    "dub.too_long": "I can dub clips up to {max} seconds. Please send a shorter one.",
+    "dub.unsupported": "I can't dub into your language yet. I can dub into English, Hindi, Bengali, "
+                       "Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Assamese.",
+    "dub.failed": "Sorry, I couldn't dub this clip.",
     "error.generic": "Sorry, something went wrong. Please try again in a minute.",
     "service.paused": "The service is paused right now. Please try again later.",
     "forget.confirm": "Delete all your plans, bookings and history?",
