@@ -1,7 +1,8 @@
-"""Food in a reel or photo: Gemma 4 on Sarvam Token Factory names the dish, the planner finds where to eat it.
+"""Food in a reel, photo or link: DeepSeek V4.1 Flash on Sarvam Token Factory names the dish and the place,
+and the planner finds where to eat it.
 
 Nothing is written to disk: the video sits in an anonymous in-memory file (memfd) only while ffmpeg reads
-frames from it, and frames come back through a pipe. Gemma reads images, not video, so we send a few frames.
+frames from it, and frames come back through a pipe. The model reads images, not video, so we send frames.
 """
 
 import asyncio
@@ -22,6 +23,7 @@ from app.photos import _sarvam_errors
 
 log = logging.getLogger("food")
 
+VISION_MODEL = "deepseekv4.1-flash-1214"
 FRAMES = 6
 FRAME_WIDTH = 512
 JPEG_START = b"\xff\xd8\xff"
@@ -84,26 +86,35 @@ async def frames(video: bytes, duration: int) -> list[bytes]:
 
 
 async def look(images: list[bytes], post_text: str = "") -> Look | None:
-    """Gemma 4 (Token Factory) looks at the images (and the post's text); None if the answer doesn't parse."""
-    prompt = LOOK_PROMPT + (f"\n\nThe post's text: {post_text[:1500]}" if post_text else "")
+    """The vision model looks at the images (and the post's text); None if the answer doesn't parse."""
+    props = LOOK_SCHEMA["properties"].items()
+    fields = "; ".join(f"{k}: {v.get('description', v['type'])}" for k, v in props)
+    prompt = f"{LOOK_PROMPT} JSON keys: {fields}."
+    if post_text:
+        prompt += f"\n\nThe post's text: {post_text[:1500]}"
     content: list[dict] = [{"type": "text", "text": prompt}] + [
         {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(i).decode()}}
         for i in images
     ]
-    async with _sarvam_errors():
-        resp = await sarvam.client().chat.completions_v2(
-            model="gemma4",
-            max_tokens=400,
-            messages=[{"role": "user", "content": content}],
-            response_format={"type": "json_schema",
-                             "json_schema": {"name": "food", "strict": True, "schema": LOOK_SCHEMA}},
-        )
-    raw = resp.choices[0].message.content or ""
-    try:  # Gemma sometimes wraps the JSON in a code fence or a sentence
-        return Look.model_validate_json(raw[raw.find("{"): raw.rfind("}") + 1])
-    except ValidationError:
-        log.warning("food look did not validate: %r", raw[:200])
-        return None
+    raw = ""
+    for _ in range(2):  # one retry if the answer is not valid JSON
+        async with _sarvam_errors():
+            resp = await sarvam.client().chat.completions_v2(
+                # Picked over gemma4 (which loops on blank lines now and then) after a side-by-side test;
+                # kimi-k3.1-pro reads video but is a provisioned beta, not enabled for most organisations.
+                model=VISION_MODEL,
+                reasoning_effort="low",
+                max_tokens=1500,  # reasoning tokens count too
+                messages=[{"role": "user", "content": content}],
+                response_format={"type": "json_object"},
+            )
+        raw = resp.choices[0].message.content or ""
+        try:  # tolerate a code fence or a sentence around the JSON
+            return Look.model_validate_json(raw[raw.find("{"): raw.rfind("}") + 1])
+        except ValidationError:
+            continue
+    log.warning("food look did not validate: %r", raw[:200])
+    return None
 
 
 async def find_it(user: User, seen: Look, caption: str, event: Event) -> None:

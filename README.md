@@ -163,7 +163,7 @@ call**. After you tap, the agent phones the restaurant:
 | **Voice Agents** | The phone calls: book any appointment, cancel, move, ask a question, call back about an offered slot; result webhook and analytics | `app/bookings.py`, `agents/caller.md` |
 | **Document AI** | Reads invitations, tickets and appointment slips | `app/photos.py` |
 | **Content Studio (Dubbing API)** | Dubs a forwarded video or audio clip into the user's language with voice cloning | `app/dub.py` |
-| **Token Factory (Gemma 4, Clef)** | Gemma 4 looks at frames of a food reel or a photo and names the dish; Clef grades the scripted test conversations | `app/food.py`, `scripts/run_evals.py` |
+| **Token Factory (DeepSeek V4.1 Flash, Clef)** | DeepSeek V4.1 Flash looks at a food reel's frames, a photo or a reel link's cover and caption, and names the dish and the place; Clef grades the scripted test conversations | `app/food.py`, `scripts/run_evals.py` |
 | **Language identification** | Detects the user's language and script | `app/sarvam.py` |
 
 ---
