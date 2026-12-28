@@ -2,12 +2,13 @@
 
 from datetime import date, timedelta
 from datetime import time as dtime
+from types import SimpleNamespace as NS
 
 import pytest
 from sqlalchemy import select, update
 
 from app import db, i18n, plan, sarvam, telegram
-from app.db import Booking, Place, PlanItem, User
+from app.db import Booking, Event, Place, PlanItem, User
 from app.ist import now_utc
 from tests.conftest import make_user
 
@@ -220,3 +221,44 @@ async def test_day_plan_shows_the_reference_and_generic_line(fakes):
         "plan.header|date=2027-01-10\n\n17:30  Haircut at Toit"
         "\n    plan.booked_line_any| · booking.reference|ref=A47",
     )
+
+
+# --- reminders -----------------------------------------------------------------------------------
+
+
+async def _item(user, minutes, status="planned", title="Lunch"):
+    async with db.session() as s, s.begin():
+        item = PlanItem(user_id=user.id, title=title, kind="meal", status=status, place_name="Toit",
+                        starts_at=now_utc() + timedelta(minutes=minutes))
+        s.add(item)
+        await s.flush()
+        return item
+
+
+async def test_reminders_queue_items_starting_soon_once():
+    user = await make_user()
+    soon = await _item(user, 20)
+    await _item(user, 120, title="Later")
+    await _item(user, 10, status="cancelled", title="Off")
+    await _item(user, -5, title="Started")
+    assert await plan.enqueue_reminders() == 1
+    assert await plan.enqueue_reminders() == 0  # same item, same time: not queued twice
+    async with db.session() as s:
+        ev = (await s.scalars(select(Event).where(Event.kind == "reminder"))).one()
+    assert ev.payload["item_id"] == soon.id and ev.user_id == user.id
+
+
+async def test_reminder_sends_text_and_voice_and_skips_moved_items(fakes):
+    user = await make_user()
+    item = await _item(user, 20)
+    ev = NS(user_id=user.id, payload={"item_id": item.id, "starts_at": item.starts_at.isoformat()})
+    await plan.handle_reminder(ev)
+    assert [k for k, _ in fakes] == ["text", "speak", "voice"]
+    assert "reminder.soon|minutes=20" in fakes[0][1] and "Lunch (Toit)" in fakes[0][1]
+
+    fakes.clear()
+    async with db.session() as s, s.begin():
+        await s.execute(update(PlanItem).where(PlanItem.id == item.id)
+                        .values(starts_at=item.starts_at + timedelta(hours=1)))
+    await plan.handle_reminder(ev)  # moved: the old reminder says nothing
+    assert fakes == []

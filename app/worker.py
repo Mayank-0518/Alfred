@@ -249,6 +249,9 @@ async def cleanup() -> None:
                 log.warning("could not delete planner session %s", sid)
 
 
+# More clock jobs, run every tick (reminders); set by app.handlers so this module imports no feature code.
+clock_jobs: list[Callable[[], Awaitable[int]]] = []
+
 # Sweep for bookings stuck in `calling` without an attempt_id (startup and clock); set by app.handlers.
 sweep_stuck_calls: Callable[[], Awaitable[None]] | None = None
 
@@ -256,7 +259,7 @@ sweep_stuck_calls: Callable[[], Awaitable[None]] | None = None
 async def clock(stop: asyncio.Event, interval: float = 60.0) -> None:
     last_cleanup = 0.0
     while not stop.is_set():
-        jobs = [enqueue_morning_plans, expire_proposals]
+        jobs = [enqueue_morning_plans, expire_proposals, *clock_jobs]
         if sweep_stuck_calls is not None:  # every tick, not only at startup: a quick restart is too early
             jobs.append(sweep_stuck_calls)
         for job in jobs:

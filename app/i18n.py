@@ -109,6 +109,7 @@ TEMPLATES: dict[str, str] = {
     "plan.booked_line_any": "Confirmed by phone",
     "plan.empty": "Nothing planned for {date}.",
     "plan.voice_intro": "Here is your plan for {date}.",
+    "reminder.soon": "Reminder: this starts in {minutes} minutes.",
     # voice notes
     "voice.empty": "I couldn't hear anything. Please try again.",
     "voice.type_please": "I couldn't process the voice note right now. Please type it.",

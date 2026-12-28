@@ -122,6 +122,9 @@ call**. After you tap, the agent phones the restaurant:
 - `/plan` shows today's plan (and tomorrow's after 6 PM), as text and a voice note.
 - Every morning (08:00 by default) Alfred sends the day's plan on its own.
 - `/plan_time 07:30` changes the time; `/plan_off` stops the morning plan.
+- 30 minutes before anything in your plan (a visit, a booked table, a task), Alfred sends a reminder as text
+  and a voice note (text only in the languages without a Bulbul voice), with the booking code if there is one.
+  Moved or cancelled items are not reminded.
 - Alfred warns you when two plans overlap or leave less than 30 minutes to get from one place to another.
 
 ### Commands
@@ -449,6 +452,7 @@ sleep when idle won't work, because the morning plans and call follow-ups run on
 | `CALL_USER_ALLOWLIST` | Calls | `*` for everyone, or Telegram user IDs |
 | `CALL_TEST_NUMBER` | Calls in dev | Your own phone, E.164 |
 | `TUNNEL_TOKEN` | Named tunnel | Only for `--profile tunnel` |
+| `REMIND_MINUTES` | How long before a plan item the reminder comes | Default 30 |
 | `LIMIT_MESSAGES`, `LIMIT_VOICE_SECONDS`, `LIMIT_SEARCHES`, `LIMIT_PHOTOS`, `LIMIT_DUBS` | Abuse limits | Per person per day; defaults 100, 600, 20, 10, 3 |
 | `LIMIT_CALLS` | Calls | Per person per day; `0` (default) = no limit |
 | `MAX_CONCURRENT_CALLS` | Calls | Calls running at once across all users; default 3 (Sarvam's pay-as-you-go cap is 4) |

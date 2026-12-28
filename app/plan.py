@@ -11,8 +11,9 @@ from typing import Any
 
 from sqlalchemy import select, update
 
-from app import db, i18n, sarvam, telegram
-from app.db import Booking, Place, PlanItem, User
+from app import db, i18n, sarvam, telegram, worker
+from app.config import get_settings
+from app.db import Booking, Event, Place, PlanItem, User
 from app.ist import IST, now_utc
 
 log = logging.getLogger("plan")
@@ -324,3 +325,54 @@ def _fit(text: str) -> str:
         return text
     cut = text.rfind("\n", 0, VOICE_MAX_CHARS)
     return text[: cut if cut > 0 else VOICE_MAX_CHARS]
+
+
+# --- reminders -----------------------------------------------------------------------------------
+
+
+async def enqueue_reminders() -> int:
+    """Clock job: queue one reminder for each planned or booked item starting in the next few minutes.
+    The key holds the start time, so a moved item gets a fresh reminder and the old one is skipped."""
+    now = now_utc()
+    soon = now + timedelta(minutes=get_settings().remind_minutes)
+    async with db.session() as s, s.begin():
+        rows = (await s.execute(
+            select(PlanItem.id, PlanItem.user_id, PlanItem.starts_at)
+            .where(PlanItem.status.in_(VISIBLE), PlanItem.starts_at > now, PlanItem.starts_at <= soon)
+        )).all()
+        n = 0
+        for item_id, user_id, starts_at in rows:
+            at = starts_at.isoformat()
+            n += await worker.enqueue(s, source_id=f"remind:{item_id}:{at}", kind="reminder", user_id=user_id,
+                                      payload={"item_id": item_id, "starts_at": at})
+        return n
+
+
+async def handle_reminder(event: Event) -> None:
+    """Send the reminder as text and, in a Bulbul language, a voice note; skip it if the item was cancelled,
+    moved or has already started."""
+    p = event.payload
+    async with db.session() as s:
+        user = await s.get(User, event.user_id)
+        row = (await s.execute(
+            select(PlanItem, _booked_clause(), _confirmed_ref())
+            .where(PlanItem.id == p["item_id"], PlanItem.user_id == event.user_id,
+                   PlanItem.status.in_(VISIBLE))
+        )).first()
+    if user is None or row is None:
+        return
+    item, booked, ref = row
+    if item.starts_at != datetime.fromisoformat(p["starts_at"]) or item.starts_at <= now_utc():
+        return
+    minutes = max(1, round((item.starts_at - now_utc()).total_seconds() / 60))
+    header = await i18n.t("reminder.soon", user.lang, user.script, minutes=minutes)
+    lines = [header, "", _line(_as_dict(item, booked, ref))]
+    if ref:
+        lines.append(await i18n.t("booking.reference", user.lang, user.script, ref=ref))
+    text = "\n".join(lines)
+    await telegram.send_message(user.tg_chat_id, text)
+    if user.lang in sarvam.VOICE:
+        try:
+            await telegram.send_voice(user.tg_chat_id, await sarvam.speak(text, user.lang))
+        except Exception as e:  # noqa: BLE001 - the text reminder is already sent
+            log.warning("reminder voice failed for user %s: %s", user.id, type(e).__name__)

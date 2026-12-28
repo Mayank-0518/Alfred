@@ -32,7 +32,9 @@ def register() -> None:
         "doc_job": photos.handle_doc_job,
         "dub_job": dub.handle_dub_job,
         "dictate_job": handle_dictate_job,
+        "reminder": plan.handle_reminder,
     })
+    worker.clock_jobs[:] = [plan.enqueue_reminders]
     worker.on_final_failure = tell_user_failed
     worker.delete_remote_session = agent.delete_remote_session
     worker.sweep_stuck_calls = bookings.sweep_stuck_calls
