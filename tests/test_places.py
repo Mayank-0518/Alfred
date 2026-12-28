@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
+from types import SimpleNamespace as NS
 from urllib.parse import parse_qs
 
 import httpx
@@ -58,7 +59,7 @@ async def test_find_geocodes_searches_ranks_and_upserts(osm_api, monkeypatch):
         osm(3, "Dosa Corner", cuisine="south_indian"),
         {"type": "node", "id": 4, "lat": 1, "lon": 1, "tags": {"amenity": "restaurant"}},  # unnamed: skipped
     ]
-    calls = fake_decide(monkeypatch, {"p1": 0.7, "p2": 0.2, "p3": 0.05, "none": 0.05})
+    calls = fake_decide(monkeypatch, {"p1": 0.2, "p2": 0.7, "p3": 0.05, "none": 0.05})
 
     out = await places.find("chinese", "Indiranagar", day=date(2026, 12, 27), at=dtime(17, 0),
                             party_size=2, request_text="meal: chinese")
@@ -70,7 +71,8 @@ async def test_find_geocodes_searches_ranks_and_upserts(osm_api, monkeypatch):
     assert 'amenity"~"^(restaurant|fast_food|food_court)$"' in ql and "around:2500,12.9733,77.6405" in ql
 
     state, q = calls[0]
-    assert [c["name"] for c in state["candidates"].values()] == ["Chung Wah", "Mainland China", "Dosa Corner"]
+    assert [c["name"] for c in state["candidates"].values()] == [
+        "Mainland China", "Chung Wah", "Dosa Corner"]  # equal matches: the one with a phone number first
     assert set(q["best"]["criteria"]) == {"p1", "p2", "p3", "none"}
     assert out["recommended_place_id"] == "osm:node/2"
     assert out["searched_near"] == "Indiranagar"  # fake Nominatim gives no display_name
@@ -215,3 +217,15 @@ async def test_category_from_the_request(osm_api, monkeypatch, request_text, exp
 ])
 def test_hotel_means_food_lodge_means_stay(text, expect):
     assert expect in "".join(places._filters(places._words(text)))
+
+
+async def test_prod_lists_places_with_a_phone_first(osm_api, monkeypatch):
+    _, elements = osm_api
+    elements += [osm(1, "No Phone Cafe", cuisine="chinese"), osm(2, "Has Phone Cafe", cuisine="chinese",
+                                                                 phone="080 4112 3456")]
+    fake_decide(monkeypatch, {"p1": 0.1, "p2": 0.8, "none": 0.1})  # Prism prefers the one without a phone
+    monkeypatch.setattr(places, "get_settings", lambda: NS(is_prod=True))
+    out = await places.find("chinese", "Indiranagar", request_text="meal: chinese")
+    assert [(p["name"], p["callable"]) for p in out["places"]] == [("Has Phone Cafe", True),
+                                                                   ("No Phone Cafe", False)]
+    assert out["recommended_place_id"] is None  # the top place is not Prism's confident pick

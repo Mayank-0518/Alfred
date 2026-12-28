@@ -130,19 +130,22 @@ async def find(
     when = _when(day, at)
     cands = [_facts(Place(**r), when, centre, words) for r in rows]
     # shortcut: keep the 6 best lexical matches, nearest first; Prism only ranks those.
-    cands.sort(key=lambda c: (-c["match"], c["distance_km"]))
+    # Places we can phone come first among equal matches: calling them is the point.
+    cands.sort(key=lambda c: (-c["match"], not c["has_phone"], c["distance_km"]))
     cands = cands[:6]
     await _upsert([r for r in rows if r["place_id"] in {c["place_id"] for c in cands}])
 
     recommended = None
     try:
         probs = await _prism_rank(cands, request_text or query, area, day, at, party_size, budget_per_person)
-        cands.sort(key=lambda c: -probs.get(c["place_id"], 0.0))
+        cands.sort(key=lambda c: (not c["callable"], -probs.get(c["place_id"], 0.0)))
         if probs.get(cands[0]["place_id"], 0.0) >= 0.5:
             recommended = cands[0]["place_id"]
     except Exception:
         log.warning("prism ranking failed; using fallback order", exc_info=True)
-        cands.sort(key=lambda c: (c["open_at_time"] is False, -c["match"], c["distance_km"]))
+        cands.sort(
+            key=lambda c: (not c["callable"], c["open_at_time"] is False, -c["match"], c["distance_km"])
+        )
     return {"places": [_public(c, at) for c in cands[:3]], "recommended_place_id": recommended,
             "searched_near": near}
 
