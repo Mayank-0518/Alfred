@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alfred · your butler for the night city</title>
+<meta name="description" content="Alfred plans your day on Telegram, in 23 Indian languages, and phones places for you once you approve.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: #07080d; --ink: #0f1220; --panel: #151a2e; --edge: #2a3150;
+    --gold: #ffd23f; --gold-dim: #b8901c; --text: #d9dcef; --muted: #8b91b3; --red: #ff4d5e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--night); color: var(--text);
+    font: 22px/1.35 "VT323", ui-monospace, monospace;
+    -webkit-font-smoothing: none; overflow-x: hidden;
+  }
+  .px { font-family: "Press Start 2P", ui-monospace, monospace; letter-spacing: 1px; }
+  a { color: var(--gold); }
+
+  /* hero: a low-resolution canvas scaled up without smoothing */
+  .hero { position: relative; height: 100vh; min-height: 560px; overflow: hidden; }
+  #sky { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+  .hero::after { /* scanlines */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,.18) 0 2px, transparent 2px 4px);
+  }
+  .hero-text {
+    position: absolute; left: 0; right: 0; bottom: 12vh; z-index: 2;
+    display: flex; flex-direction: column; align-items: center; gap: 22px; text-align: center; padding: 0 16px;
+  }
+  h1 { font-size: clamp(34px, 8vw, 84px); color: var(--gold); text-shadow: 4px 4px 0 #000, 0 0 24px rgba(255,210,63,.35); }
+  .tag { font-size: clamp(22px, 3vw, 30px); min-height: 1.4em; color: #fff; text-shadow: 2px 2px 0 #000; }
+  .caret { display: inline-block; width: .55em; background: var(--gold); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 14px; text-decoration: none;
+    font: 14px/1 "Press Start 2P", monospace; color: #000; background: var(--gold);
+    padding: 18px 24px; border: 0; cursor: pointer; position: relative;
+    box-shadow: 0 -4px 0 0 #000, 0 4px 0 0 #000, -4px 0 0 0 #000, 4px 0 0 0 #000,
+                inset -4px -4px 0 0 var(--gold-dim), 8px 8px 0 0 rgba(0,0,0,.6);
+    transition: transform .08s steps(2);
+  }
+  .btn:hover { transform: translate(-2px, -2px); animation: glow 1.2s steps(4) infinite; }
+  .btn:active { transform: translate(4px, 4px); box-shadow: 0 -4px 0 0 #000, 0 4px 0 0 #000, -4px 0 0 0 #000, 4px 0 0 0 #000, inset 4px 4px 0 0 var(--gold-dim); }
+  .btn:focus-visible { outline: 4px dashed #fff; outline-offset: 8px; }
+  @keyframes glow { 50% { filter: brightness(1.15); } }
+  .btn svg { width: 20px; height: 20px; image-rendering: pixelated; }
+  .hint { font-size: 20px; color: var(--muted); }
+  .scroll { font-size: 10px; color: var(--muted); animation: bob 1.4s steps(2) infinite; text-decoration: none; }
+  @keyframes bob { 50% { transform: translateY(6px); } }
+
+  /* sections */
+  main { position: relative; z-index: 1; }
+  section { max-width: 1100px; margin: 0 auto; padding: 72px 20px; }
+  h2 { font-size: clamp(16px, 2.4vw, 22px); color: var(--gold); margin-bottom: 28px; display: flex; gap: 14px; align-items: center; }
+  h2::before { content: ""; width: 16px; height: 16px; background: var(--gold); box-shadow: 4px 4px 0 #000; flex: none; }
+  .lead { max-width: 760px; color: var(--text); margin-bottom: 32px; font-size: 24px; }
+
+  .grid { display: grid; gap: 22px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .card {
+    background: var(--panel); padding: 22px 20px 20px; position: relative;
+    box-shadow: 0 -4px 0 0 var(--edge), 0 4px 0 0 var(--edge), -4px 0 0 0 var(--edge), 4px 0 0 0 var(--edge), 8px 8px 0 0 #000;
+    opacity: 0; transform: translateY(24px); transition: opacity .4s steps(4), transform .4s steps(4);
+  }
+  .card.in { opacity: 1; transform: none; }
+  .card:hover { box-shadow: 0 -4px 0 0 var(--gold), 0 4px 0 0 var(--gold), -4px 0 0 0 var(--gold), 4px 0 0 0 var(--gold), 8px 8px 0 0 #000; }
+  .card h3 { font: 12px/1.6 "Press Start 2P", monospace; color: #fff; margin-bottom: 12px; }
+  .card p { color: var(--muted); }
+  .card .ico { font-size: 30px; margin-bottom: 10px; display: block; filter: drop-shadow(3px 3px 0 #000); }
+  .card .by { display: inline-block; margin-top: 12px; font-size: 18px; color: var(--gold); }
+
+  .steps { counter-reset: s; display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .steps li { list-style: none; counter-increment: s; background: var(--ink); padding: 20px; border-left: 8px solid var(--gold); }
+  .steps li::before { content: "0" counter(s); display: block; font: 18px "Press Start 2P", monospace; color: var(--gold); margin-bottom: 10px; }
+
+  .chat { max-width: 560px; display: flex; flex-direction: column; gap: 12px; margin-top: 30px; }
+  .msg { padding: 10px 14px; max-width: 85%; box-shadow: 4px 4px 0 #000; }
+  .me { align-self: flex-end; background: #2b5278; color: #fff; }
+  .bot { align-self: flex-start; background: var(--panel); border-left: 4px solid var(--gold); }
+
+  .langs { display: flex; flex-wrap: wrap; gap: 10px; }
+  .lang { background: var(--ink); padding: 6px 12px; box-shadow: 3px 3px 0 #000; font-size: 22px; }
+  .lang.full { border-bottom: 4px solid var(--gold); }
+  .legend { margin-top: 16px; color: var(--muted); font-size: 20px; }
+  .legend b { color: var(--gold); font-weight: normal; }
+
+  .stats { display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 30px; }
+  .stat { text-align: center; padding: 24px 10px; background: var(--ink); box-shadow: 6px 6px 0 #000; }
+  .stat b { display: block; font: 30px "Press Start 2P", monospace; color: var(--gold); margin-bottom: 10px; }
+  .stat span { color: var(--muted); }
+
+  .products { display: flex; flex-wrap: wrap; gap: 12px; }
+  .prod { font: 10px/1 "Press Start 2P", monospace; color: #000; background: var(--gold); padding: 10px 12px; box-shadow: 4px 4px 0 #000; }
+
+  .cta { text-align: center; padding: 100px 20px 120px; background:
+    radial-gradient(circle at 50% 30%, rgba(255,210,63,.12), transparent 60%); }
+  .cta h2 { justify-content: center; }
+  .cta h2::before { display: none; }
+  footer { text-align: center; color: var(--muted); padding: 30px 20px 50px; font-size: 18px; border-top: 4px solid var(--ink); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .card { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="hero-text">
+    <h1 class="px">ALFRED</h1>
+    <p class="tag"><span id="type">Your butler for the night city.</span><span class="caret">&nbsp;</span></p>
+    <a class="btn" href="https://t.me/alfredmk_bot" target="_blank" rel="noopener">
+      <svg viewBox="0 0 8 8" aria-hidden="true"><path fill="#000" d="M0 3h1V2h1V1h1v1h1v1h1V2h1V1h1v1h1v4H7v1H6V6H5v1H3V6H2v1H1V6H0z"/></svg>
+      SUMMON ALFRED
+    </a>
+    <p class="hint">Free on Telegram · @alfredmk_bot</p>
+    <a class="scroll px" href="#what">▼ SEE WHAT HE DOES ▼</a>
+  </div>
+</header>
+
+<main>
+  <section id="what">
+    <h2 class="px">WHAT ALFRED DOES</h2>
+    <p class="lead">Tell Alfred what you want to do and when, by text or voice note, in your own language.
+      He finds the place, fits it into your day, phones them once you say yes, and reminds you before you leave.</p>
+    <div class="grid">
+      <article class="card"><span class="ico">🗓️</span><h3>PLANS YOUR DAY</h3>
+        <p>"Dinner for 2 tomorrow at 8 in Indiranagar, under ₹800." Alfred saves it, warns you when two plans overlap
+          or leave less than 30 minutes to travel between places, and keeps the whole day in order.</p>
+        <span class="by">Sarvam 105B · Managed Agents</span></article>
+      <article class="card"><span class="ico">🗺️</span><h3>FINDS REAL PLACES</h3>
+        <p>Restaurants, cafes, salons, clinics, shops, cinemas, hotels, garages: real places from OpenStreetMap,
+          checked against opening hours, budget and whether they can be phoned.</p>
+        <span class="by">OpenStreetMap · Sarvam 105B</span></article>
+      <article class="card"><span class="ico">📞</span><h3>MAKES THE CALL</h3>
+        <p>Approve with one tap and an AI voice agent phones the place: books a table, a haircut or a doctor's
+          appointment, cancels or moves a booking, or just asks a question like "is the iPhone 16 in stock?"</p>
+        <span class="by">Sarvam Voice Agents</span></article>
+      <article class="card"><span class="ico">🔁</span><h3>HANDLES "WE'RE FULL"</h3>
+        <p>If the place offers another time, Alfred brings it back to you and calls again only if you want it.
+          Booking codes are read back on the call and shown in your plan.</p>
+        <span class="by">Voice Agents · Prism</span></article>
+      <article class="card"><span class="ico">⏰</span><h3>REMINDS YOU</h3>
+        <p>30 minutes before anything in your plan, Alfred sends a reminder with the time, place and booking code,
+          as text and a spoken voice note. Moved or cancelled plans are never reminded.</p>
+        <span class="by">Bulbul</span></article>
+      <article class="card"><span class="ico">🌅</span><h3>MORNING BRIEFING</h3>
+        <p>Every morning (08:00, or any time you pick) Alfred sends your day's plan as text and a voice note.
+          /plan shows it any time.</p>
+        <span class="by">Bulbul · Mayura</span></article>
+      <article class="card"><span class="ico">🍕</span><h3>REEL TO RESTAURANT</h3>
+        <p>Send a food reel, a photo, or an Instagram or YouTube link. Alfred names the dish and the place, and finds
+          the nearest spot that serves it. Videos are read in memory and never stored.</p>
+        <span class="by">Token Factory · DeepSeek V4.1 Flash</span></article>
+      <article class="card"><span class="ico">🎟️</span><h3>POSTERS TO PLANS</h3>
+        <p>Photograph an event poster, ticket or invitation and Alfred reads it, then offers to add it to your
+          plan with one tap.</p>
+        <span class="by">Sarvam Document AI</span></article>
+      <article class="card"><span class="ico">🎬</span><h3>DUBS CLIPS</h3>
+        <p>Send a short video or audio clip (up to 60 seconds) and get it back dubbed into your language, in a
+          voice like the original speaker's.</p>
+        <span class="by">Sarvam Content Studio</span></article>
+      <article class="card"><span class="ico">🎙️</span><h3>HEARS YOU</h3>
+        <p>Voice notes in any Indian language, with the language worked out for you. Longer notes are transcribed
+          too.</p>
+        <span class="by">Saaras · Dictate</span></article>
+      <article class="card"><span class="ico">🛡️</span><h3>ASKS FIRST, ALWAYS</h3>
+        <p>No call is made without your tap. Places are told they're speaking to an AI assistant. /forget deletes
+          everything Alfred knows about you.</p>
+        <span class="by">Your data, your call</span></article>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="px">HOW IT WORKS</h2>
+    <ol class="steps">
+      <li><b>Open @alfredmk_bot</b> and send /start. Tell him the area you usually plan around.</li>
+      <li><b>Say what you want</b>, by text or voice: dinner, a haircut, a movie, a question for a shop.</li>
+      <li><b>Tap "Book"</b> and Alfred calls. The result, the booking code and a reminder land in your chat.</li>
+    </ol>
+    <div class="chat" aria-label="Example conversation">
+      <div class="msg me">कल रात 8 बजे इंदिरानगर में 2 लोगों के लिए डिनर, ₹800 के अंदर</div>
+      <div class="msg bot">Found 3 places open at 8. Toit fits your budget. Shall I call Toit and book a table for 2 tomorrow at 20:00?</div>
+      <div class="msg me">✅ Book</div>
+      <div class="msg bot">Table confirmed by phone · Reference T-4821. I'll remind you at 19:30.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="px">23 LANGUAGES</h2>
+    <div class="langs">
+      <span class="lang full">English</span><span class="lang full">हिन्दी</span><span class="lang full">বাংলা</span>
+      <span class="lang full">ગુજરાતી</span><span class="lang full">ಕನ್ನಡ</span><span class="lang full">മലയാളം</span>
+      <span class="lang full">मराठी</span><span class="lang full">ଓଡ଼ିଆ</span><span class="lang full">ਪੰਜਾਬੀ</span>
+      <span class="lang full">தமிழ்</span><span class="lang full">తెలుగు</span>
+      <span class="lang">অসমীয়া</span><span class="lang">اردو</span><span class="lang">नेपाली</span><span class="lang">कोंकणी</span>
+      <span class="lang">کٲشُر</span><span class="lang">سنڌي</span><span class="lang">संस्कृतम्</span><span class="lang">ᱥᱟᱱᱛᱟᱲᱤ</span>
+      <span class="lang">ꯃꯤꯇꯩꯂꯣꯟ</span><span class="lang">बड़ो</span><span class="lang">मैथिली</span><span class="lang">डोगरी</span>
+    </div>
+    <p class="legend"><b>▬</b> 11 languages with everything, including spoken voice notes. The other 12 work by text
+      and voice notes, with replies as text. Pick yours with /language.</p>
+  </section>
+
+  <section>
+    <h2 class="px">BUILT ON SARVAM</h2>
+    <div class="stats">
+      <div class="stat"><b data-count="11">0</b><span>Sarvam products</span></div>
+      <div class="stat"><b data-count="23">0</b><span>Indian languages</span></div>
+      <div class="stat"><b data-count="30">0</b><span>minute reminders</span></div>
+      <div class="stat"><b data-count="1">0</b><span>tap to approve a call</span></div>
+    </div>
+    <div class="products">
+      <span class="prod">SARVAM 105B</span><span class="prod">MANAGED AGENTS</span><span class="prod">VOICE AGENTS</span>
+      <span class="prod">TOKEN FACTORY</span><span class="prod">BULBUL</span><span class="prod">SAARAS</span>
+      <span class="prod">DICTATE</span><span class="prod">MAYURA · TRANSLATE</span><span class="prod">PRISM</span>
+      <span class="prod">DOCUMENT AI</span><span class="prod">CONTENT STUDIO</span>
+    </div>
+  </section>
+
+  <section class="cta">
+    <h2 class="px">THE CITY NEVER SLEEPS. NEITHER DOES ALFRED.</h2>
+    <a class="btn" href="https://t.me/alfredmk_bot" target="_blank" rel="noopener">
+      <svg viewBox="0 0 8 8" aria-hidden="true"><path fill="#000" d="M0 3h1V2h1V1h1v1h1v1h1V2h1V1h1v1h1v4H7v1H6V6H5v1H3V6H2v1H1V6H0z"/></svg>
+      OPEN IN TELEGRAM
+    </a>
+  </section>
+</main>
+
+<footer>Alfred · built for the Sarvam Year-End Hackathon 2026 ·
+  <a href="https://github.com/Mayank-0518/Alfred" target="_blank" rel="noopener">source on GitHub</a></footer>
+
+<script>
+(() => {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // --- the pixel night sky -------------------------------------------------------------------
+  const cv = document.getElementById("sky"), g = cv.getContext("2d");
+  let W, H, buildings = [], stars = [], bats = [], drops = [], clouds = [], flash = 0;
+  const R = (a, b) => a + Math.random() * (b - a);
+
+  // An original 13x7 bat sprite, two wing frames.
+  const BAT = [
+    ["1000000000001", "1100010100011", "1111111111111", "0111111111110", "0011101011100", "0001000001000", "0000000000000"],
+    ["0000000000000", "0000010100000", "0011111111100", "1111111111111", "1110111110111", "1000100010001", "0000000000000"],
+  ];
+  // The signal: a winged "A" for Alfred.
+  const SIGNAL = [
+    "0000000010000000",
+    "1000000111000001",
+    "1100001101100011",
+    "1111011000110111",
+    "1111111111111111",
+    "0111110000011110",
+    "0011100000001100",
+  ];
+
+  function resize() {
+    const scale = innerWidth < 700 ? 3 : 4;
+    W = cv.width = Math.ceil(innerWidth / scale);
+    H = cv.height = Math.ceil(cv.parentElement.clientHeight / scale);
+    stars = Array.from({ length: (W * H) / 90 | 0 }, () => ({ x: R(0, W) | 0, y: R(0, H * .6) | 0, p: R(0, 6.3), s: R(.5, 2) }));
+    buildings = []; let x = -4;
+    while (x < W + 4) {
+      const w = R(10, 28) | 0, h = R(H * .18, H * .55) | 0, far = Math.random() < .45;
+      const wins = [];
+      for (let wy = H - h + 4; wy < H - 3; wy += 4) for (let wx = x + 2; wx < x + w - 2; wx += 3)
+        if (Math.random() < .3) wins.push({ x: wx, y: wy, on: Math.random() < .7 });
+      buildings.push({ x, w, h: far ? h * .8 | 0 : h, far, wins, spire: Math.random() < .25 });
+      x += w + (R(0, 3) | 0);
+    }
+    buildings.sort((a, b) => b.far - a.far);
+    bats = Array.from({ length: 7 }, () => ({ x: R(0, W), y: R(H * .1, H * .45), v: R(.25, .6), f: R(0, 10) }));
+    clouds = Array.from({ length: 6 }, () => ({ x: R(-40, W), y: R(H * .05, H * .35), w: R(30, 70) | 0, v: R(.03, .1) }));
+    drops = Array.from({ length: (W / 3) | 0 }, () => ({ x: R(0, W), y: R(0, H), v: R(2, 4) }));
+  }
+
+  function px(x, y, c) { g.fillStyle = c; g.fillRect(x | 0, y | 0, 1, 1); }
+  function sprite(rows, x, y, c, s = 1) {
+    g.fillStyle = c;
+    rows.forEach((r, j) => [...r].forEach((b, i) => b === "1" && g.fillRect((x + i * s) | 0, (y + j * s) | 0, s, s)));
+  }
+
+  function draw(t) {
+    // sky in dithered bands
+    const bands = ["#06070c", "#0a0c16", "#0e1120", "#13162b", "#1a1d36"];
+    const bh = Math.ceil(H / bands.length);
+    bands.forEach((c, i) => { g.fillStyle = c; g.fillRect(0, i * bh, W, bh); });
+    for (let i = 1; i < bands.length; i++) for (let x = (i % 2); x < W; x += 2) px(x, i * bh - 1, bands[i]);
+
+    if (flash > 0) { g.fillStyle = `rgba(200,210,255,${flash / 10})`; g.fillRect(0, 0, W, H); flash--; }
+    else if (!reduce && Math.random() < .0015) flash = 6;
+
+    stars.forEach(s => { const a = (Math.sin(t / 600 * s.s + s.p) + 1) / 2; if (a > .35) px(s.x, s.y, a > .8 ? "#fff" : "#7f86b0"); });
+
+    // moon with craters
+    const mx = W * .8 | 0, my = H * .17 | 0, mr = Math.max(8, H * .07 | 0);
+    for (let y = -mr; y <= mr; y++) for (let x = -mr; x <= mr; x++) {
+      const d = x * x + y * y;
+      if (d <= mr * mr) px(mx + x, my + y, d > (mr - 1) * (mr - 1) ? "#cfc7a0" : "#f3ecc8");
+      else if (d <= (mr + 3) * (mr + 3) && (x + y) % 2 === 0) px(mx + x, my + y, "#2a2c45");
+    }
+    [[-3, -2, 2], [3, 2, 3], [-2, 4, 1]].forEach(([x, y, r]) => { g.fillStyle = "#d8d0a8"; g.fillRect(mx + x, my + y, r, r); });
+
+    // searchlight from a rooftop, sweeping, with the signal where it hits the clouds
+    const bx = W * .28 | 0, by = H * .62 | 0;
+    const ang = -Math.PI / 2 + Math.sin(t / 3200) * .45;
+    const len = H * .5, tx = bx + Math.cos(ang) * len, ty = by + Math.sin(ang) * len;
+    g.fillStyle = "rgba(255,226,120,.10)";
+    g.beginPath(); g.moveTo(bx - 1, by); g.lineTo(tx - 13, ty); g.lineTo(tx + 13, ty); g.lineTo(bx + 1, by); g.fill();
+    for (let y = -10; y <= 10; y++) for (let x = -14; x <= 14; x++) {
+      if ((x * x) / 196 + (y * y) / 100 <= 1) px(tx + x, ty + y, ((x + y) & 1) ? "rgba(255,226,120,.42)" : "rgba(255,236,160,.52)");
+    }
+    sprite(SIGNAL, tx - 8, ty - 4, "#0b0c14");
+
+    clouds.forEach(c => {
+      c.x += reduce ? 0 : c.v; if (c.x > W + 10) c.x = -c.w;
+      g.fillStyle = "rgba(60,66,100,.55)"; g.fillRect(c.x | 0, c.y | 0, c.w, 3);
+      g.fillRect((c.x + 6) | 0, (c.y - 2) | 0, c.w - 14, 2);
+    });
+
+    // skyline
+    buildings.forEach(b => {
+      const top = H - b.h;
+      g.fillStyle = b.far ? "#151832" : "#090a12";
+      g.fillRect(b.x, top, b.w, b.h);
+      if (b.spire) { g.fillRect(b.x + (b.w / 2 | 0) - 1, top - 6, 2, 6); px(b.x + (b.w / 2 | 0) - 1, top - 7, (t / 500 | 0) % 2 ? "#ff4d5e" : "#550f18"); }
+      b.wins.forEach(w => {
+        if (!reduce && Math.random() < .0008) w.on = !w.on;
+        if (w.on) { g.fillStyle = b.far ? "#6d5c22" : "#ffd23f"; g.fillRect(w.x, w.y, 1, 2); }
+      });
+    });
+    // the rooftop lamp
+    g.fillStyle = "#2a2c45"; g.fillRect(bx - 2, by, 5, 3); px(bx, by - 1, "#ffe27a");
+
+    // bats
+    bats.forEach(b => {
+      if (!reduce) { b.x += b.v; b.y += Math.sin(t / 300 + b.f) * .15; }
+      if (b.x > W + 14) { b.x = -14; b.y = R(H * .1, H * .45); }
+      sprite(BAT[(t / 160 + b.f | 0) % 2], b.x, b.y, "#000");
+    });
+
+    // rain
+    g.fillStyle = "rgba(140,150,200,.45)";
+    drops.forEach(d => { if (!reduce) { d.y += d.v; d.x -= .4; } if (d.y > H) { d.y = -3; d.x = R(0, W + 20); } g.fillRect(d.x | 0, d.y | 0, 1, 2); });
+  }
+
+  let last = 0;
+  function loop(t) { if (t - last > 33) { draw(t); last = t; } requestAnimationFrame(loop); }
+  addEventListener("resize", resize); resize();
+  reduce ? draw(0) : requestAnimationFrame(loop);
+
+  // --- typewriter tagline ----------------------------------------------------------------------
+  const lines = ["Your butler for the night city.", "Plans your day in 23 Indian languages.",
+    "Phones the place. Only after you say yes.", "Reminds you 30 minutes before.", "Turns food reels into dinner plans."];
+  const el = document.getElementById("type");
+  if (!reduce) {
+    let li = 0, ci = lines[0].length, del = true;
+    setTimeout(function tick() {
+      const s = lines[li];
+      if (del) { ci--; if (ci === 0) { del = false; li = (li + 1) % lines.length; } }
+      else if (ci < lines[li].length) ci++;
+      else { del = true; return setTimeout(tick, 2200); }
+      el.textContent = lines[li].slice(0, ci) || "\u00a0";
+      setTimeout(tick, del ? 28 : 55);
+    }, 2500);
+  }
+
+  // --- reveal cards and count the stats --------------------------------------------------------
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    e.target.classList.add("in"); io.unobserve(e.target);
+    const n = +e.target.dataset.count;
+    if (n) { let i = 0; const step = () => { e.target.textContent = ++i; if (i < n) setTimeout(step, 900 / n); }; reduce ? e.target.textContent = n : step(); }
+  }), { threshold: .2 });
+  document.querySelectorAll(".card").forEach((c, i) => { c.style.transitionDelay = (i % 3) * 80 + "ms"; io.observe(c); });
+  document.querySelectorAll("[data-count]").forEach(s => io.observe(s));
+})();
+</script>
+</body>
+</html>

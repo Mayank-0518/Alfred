@@ -7,8 +7,10 @@ import asyncio
 import hmac
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 
@@ -33,6 +35,14 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="alfred", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+
+LANDING = Path(__file__).resolve().parent.parent / "site" / "index.html"
+
+
+@app.get("/", include_in_schema=False)
+async def landing() -> FileResponse:
+    return FileResponse(LANDING, media_type="text/html")
 
 
 @app.get("/healthz")

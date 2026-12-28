@@ -94,3 +94,8 @@ async def test_call_result_after_handled_is_ignored(client):
     await make_calling_booking(state="confirmed")
     assert (await client.post("/calls/tok-secret", json={"attempt_id": "att-1"})).status_code == 200
     assert await count(Event) == 0
+
+
+async def test_landing_page_links_to_the_bot(client):
+    r = await client.get("/")
+    assert r.status_code == 200 and "https://t.me/alfredmk_bot" in r.text
